@@ -1,0 +1,3 @@
+name: vllmBench
+version: "1.0.0"
+description: vLLM serve and benchmark tools for VAF containers.

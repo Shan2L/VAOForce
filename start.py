@@ -1,0 +1,167 @@
+import os
+
+import signal
+import socket
+import subprocess
+import time
+from datetime import datetime
+
+processes = []
+log_files = []
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+VAF_LOG_DIR = f"{os.getenv('VAF_HOME')}/logs"
+
+datetime_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+CUR_LOG_DIR = os.path.join(VAF_LOG_DIR, f"vaf_{datetime_str}")
+
+
+PROXY_LOG_FILE = os.path.join(CUR_LOG_DIR, "proxy.log")
+HERMES_LOG_FILE = os.path.join(CUR_LOG_DIR, "hermes.log")
+SERVER_LOG_FILE = os.path.join(CUR_LOG_DIR, "server.log")
+
+
+REQUIRED_PORTS = {
+    "LiteLLM proxy": int(os.getenv("VAF_PROXY_PORT", "4000")),
+    "Hermes API": int(os.getenv("API_SERVER_PORT", "8642")),
+    "VAF chat server": int(os.getenv("VAF_CHAT_PORT", "8787")),
+}
+
+
+def port_in_use(port: int, host: str = "127.0.0.1") -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.5)
+        return sock.connect_ex((host, port)) == 0
+
+
+def check_required_ports():
+    occupied = [
+        (name, port) for name, port in REQUIRED_PORTS.items() if port_in_use(port)
+    ]
+    if occupied:
+        details = ", ".join(f"{name}:{port}" for name, port in occupied)
+        raise RuntimeError(
+            f"Required port(s) already in use: {details}. "
+            "Stop the old VAF/Hermes processes before starting again."
+        )
+
+
+def start_process(cmd, log_file, env_overrides=None):
+    env = os.environ.copy()
+    env["PYTHONUNBUFFERED"] = "1"
+    if env_overrides:
+        env.update(env_overrides)
+
+    log_handle = open(log_file, "a", buffering=1)
+    log_files.append(log_handle)
+
+    proc = subprocess.Popen(
+        cmd,
+        cwd=SCRIPT_DIR,
+        env=env,
+        stdout=log_handle,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    return proc
+
+
+def terminate_process_tree(proc, label):
+    if proc.poll() is not None:
+        return
+    print(f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Stopping {label}...")
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=8)
+        return
+    except ProcessLookupError:
+        return
+    except Exception:
+        pass
+
+    if proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait(timeout=3)
+    except ProcessLookupError:
+        return
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def main():
+    if not os.path.exists(CUR_LOG_DIR):
+        os.makedirs(CUR_LOG_DIR)
+    try:
+        check_required_ports()
+        # 1. start proxy process
+        print(
+            f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Starting proxy process..."
+        )
+        proxy_env = {"VAF_API_KEY": os.getenv("VAF_API_KEY") or ""}
+        proxy_proc = start_process(
+            ["python3", "-u", "llm_proxy.py"], PROXY_LOG_FILE, env_overrides=proxy_env
+        )
+        processes.append(proxy_proc)
+        print(
+            f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Proxy process started"
+        )
+
+        # 2. start hermes process
+        print(
+            f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Starting hermes process..."
+        )
+        hermes_env = {"HERMES_ENABLE_PROJECT_PLUGINS": "true"}
+        hermes_proc = start_process(
+            ["hermes", "gateway"], HERMES_LOG_FILE, env_overrides=hermes_env
+        )
+        processes.append(hermes_proc)
+        print(
+            f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Hermes process started."
+        )
+        # 3. start server process
+        print(
+            f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Starting server process..."
+        )
+        server_proc = start_process(
+            ["python3", "-u", "main.py"],
+            SERVER_LOG_FILE,
+        )
+        processes.append(server_proc)
+        print(
+            f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Server process started."
+        )
+        # wait for any child process to exit
+        exit_codes = [None] * len(processes)
+        while True:
+            print(
+                f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Watching dog is guarding the processes..."
+            )
+            for idx, proc in enumerate(processes):
+                ret = proc.poll()
+                if ret is not None:
+                    exit_codes[idx] = ret
+                    raise RuntimeError(
+                        f"Process {idx} ({proc.args}) exited with code {ret}"
+                    )
+            time.sleep(5)
+
+    except (KeyboardInterrupt, RuntimeError) as e:
+        print(f"Exiting: {e}")
+    finally:
+        # clean up all service processes
+        for idx, proc in reversed(list(enumerate(processes))):
+            terminate_process_tree(proc, f"process {idx} ({proc.args})")
+
+        for log_file in log_files:
+            log_file.close()
+
+
+if __name__ == "__main__":
+    if not os.getenv("VAF_HOME"):
+        raise RuntimeError("VAF_HOME is not set, install VAF first")
+    main()

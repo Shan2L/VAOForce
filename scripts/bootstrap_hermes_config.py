@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+import argparse
+import os
+from datetime import datetime
+from pathlib import Path
+
+
+def render_config(vaf_root: Path, api_server_key: str) -> str:
+    skills_dir = vaf_root / "skills"
+    return f"""model:
+  default: openai/GPT55
+  provider: custom
+  base_url: http://127.0.0.1:4000/v1
+agent:
+  max_turns: 150
+  verbose: false
+  reasoning_effort: medium
+terminal:
+  backend: local
+  cwd: .
+  timeout: 180
+  home_mode: auto
+  container_cpu: 1
+  container_memory: 5120
+  container_disk: 51200
+  container_persistent: true
+  docker_mount_cwd_to_workspace: false
+  lifetime_seconds: 300
+browser:
+  inactivity_timeout: 120
+tool_loop_guardrails:
+  warnings_enabled: true
+  hard_stop_enabled: false
+  warn_after:
+    exact_failure: 2
+    same_tool_failure: 3
+    idempotent_no_progress: 2
+  hard_stop_after:
+    exact_failure: 5
+    same_tool_failure: 8
+    idempotent_no_progress: 5
+compression:
+  enabled: true
+  threshold: 0.5
+  target_ratio: 0.2
+  protect_last_n: 20
+  protect_first_n: 3
+prompt_caching:
+  cache_ttl: 5m
+display:
+  compact: false
+  busy_input_mode: interrupt
+  bell_on_complete: false
+  show_reasoning: false
+  streaming: true
+  skin: default
+  interim_assistant_messages: true
+  tool_progress: all
+  cleanup_progress: false
+  long_running_notifications: true
+  busy_ack_detail: true
+  background_process_notifications: all
+skills:
+  creation_nudge_interval: 15
+  external_dirs:
+  - {skills_dir}
+plugins:
+  enabled:
+  - dockerOp
+  - vllmBench
+  disabled: []
+code_execution:
+  timeout: 300
+  max_tool_calls: 50
+streaming:
+  enabled: false
+updates:
+  pre_update_backup: false
+  backup_keep: 5
+  non_interactive_local_changes: stash
+session_reset:
+  mode: none
+  idle_minutes: 1440
+  at_hour: 4
+group_sessions_per_user: true
+API_SERVER_ENABLED: true
+API_SERVER_KEY: {api_server_key}
+"""
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Write a VAF-ready Hermes config without interactive setup."
+    )
+    parser.add_argument(
+        "--force", action="store_true", help="Overwrite config without asking."
+    )
+    parser.add_argument(
+        "--api-server-key",
+        default=os.getenv("VAF_HERMES_API_KEY")
+        or os.getenv("API_SERVER_KEY")
+        or "local-dev-secret",
+    )
+    args = parser.parse_args()
+
+    vaf_root = Path(__file__).resolve().parents[1]
+    hermes_home = Path(os.getenv("HERMES_HOME") or Path.home() / ".hermes")
+    config_path = hermes_home / "config.yaml"
+    hermes_home.mkdir(parents=True, exist_ok=True)
+
+    if config_path.exists():
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        backup_path = config_path.with_suffix(f".yaml.vaf-backup-{timestamp}")
+        backup_path.write_text(
+            config_path.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        print(f"Backed up existing Hermes config to {backup_path}")
+
+    config_path.write_text(
+        render_config(vaf_root, args.api_server_key), encoding="utf-8"
+    )
+    print(f"Wrote VAF-ready Hermes config to {config_path}")
+    print(
+        "Hermes setup wizard can be skipped for VAF. Start with: VAF_API_KEY=... uv run python start.py"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

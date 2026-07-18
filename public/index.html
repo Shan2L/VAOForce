@@ -1,0 +1,2573 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VAF Agent Chat</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f7f9ff;
+      --panel: rgba(255, 255, 255, 0.88);
+      --panel-2: rgba(255, 255, 255, 0.74);
+      --input: rgba(255, 255, 255, 0.92);
+      --line: rgba(59, 130, 246, 0.24);
+      --line-2: rgba(124, 58, 237, 0.20);
+      --text: #172033;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-2: #7c3aed;
+      --danger: #e11d48;
+      --ok: #059669;
+      --warn: #b45309;
+      --font-sans: Inter, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", "Cascadia Code", Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 14% 8%, rgba(59, 130, 246, 0.14), transparent 28%),
+        radial-gradient(circle at 86% 6%, rgba(124, 58, 237, 0.12), transparent 30%),
+        radial-gradient(circle at 62% 86%, rgba(14, 165, 233, 0.10), transparent 28%),
+        linear-gradient(135deg, #f8fbff 0%, #eef4ff 48%, #f8f5ff 100%);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      text-rendering: optimizeLegibility;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(37, 99, 235, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(124, 58, 237, 0.06) 1px, transparent 1px);
+      background-size: 34px 34px;
+      mask-image: linear-gradient(to bottom, rgba(0,0,0,0.42), transparent 84%);
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 8px 30px rgba(37, 99, 235, 0.10);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 30px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, #2563eb 0%, #7c3aed 55%, #0ea5e9 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: none;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 13px;
+      color: var(--text);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(239, 246, 255, 0.88));
+      cursor: pointer;
+      font-weight: 700;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--accent);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 1), rgba(219, 234, 254, 0.92));
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      border-color: rgba(37, 99, 235, 0.72);
+      color: #ffffff;
+      background:
+        linear-gradient(135deg, #2563eb, #7c3aed 58%, #0ea5e9);
+      box-shadow: 0 12px 24px rgba(37, 99, 235, 0.18);
+    }
+
+    button.small {
+      padding: 5px 9px;
+      font-size: 12px;
+    }
+
+    .theme-toggle {
+      position: relative;
+      width: 72px;
+      height: 34px;
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      border-radius: 999px;
+      padding: 0 9px;
+    }
+
+    .theme-icon {
+      z-index: 1;
+      width: 20px;
+      height: 20px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      opacity: 0.62;
+    }
+
+    .theme-knob {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background:
+        radial-gradient(circle at 34% 28%, #ffffff 0 16%, #facc15 18% 42%, #f97316 100%);
+      box-shadow:
+        0 5px 14px rgba(250, 204, 21, 0.30),
+        inset 0 1px 0 rgba(255, 255, 255, 0.88);
+      transition: transform 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #050814;
+      --panel: rgba(10, 17, 34, 0.88);
+      --panel-2: rgba(13, 24, 48, 0.78);
+      --input: rgba(3, 9, 22, 0.78);
+      --line: rgba(56, 189, 248, 0.22);
+      --line-2: rgba(129, 140, 248, 0.24);
+      --text: #e6f1ff;
+      --muted: #8ea3c2;
+      --accent: #38bdf8;
+      --accent-2: #a78bfa;
+      --danger: #f87171;
+      --ok: #2dd4bf;
+      --warn: #fbbf24;
+    }
+
+    :root[data-theme="dark"] body {
+      background:
+        radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.18), transparent 30%),
+        radial-gradient(circle at 88% 10%, rgba(129, 140, 248, 0.16), transparent 32%),
+        radial-gradient(circle at 58% 90%, rgba(14, 165, 233, 0.10), transparent 30%),
+        linear-gradient(135deg, #030712 0%, #07111f 44%, #0f1029 100%);
+    }
+
+    :root[data-theme="dark"] body::before {
+      background-image:
+        linear-gradient(rgba(56, 189, 248, 0.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(129, 140, 248, 0.045) 1px, transparent 1px);
+      mask-image: linear-gradient(to bottom, rgba(0,0,0,0.72), transparent 82%);
+    }
+
+    :root[data-theme="dark"] header {
+      background: rgba(3, 9, 22, 0.82);
+      box-shadow: 0 8px 32px rgba(2, 6, 23, 0.34), 0 0 20px rgba(56, 189, 248, 0.08);
+    }
+
+    :root[data-theme="dark"] h1 {
+      background: linear-gradient(90deg, #7dd3fc 0%, #a5b4fc 52%, #c4b5fd 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.34));
+    }
+
+    :root[data-theme="dark"] button {
+      background: rgba(17, 29, 52, 0.78);
+    }
+
+    :root[data-theme="dark"] button:hover:not(:disabled) {
+      background: rgba(17, 29, 52, 0.94);
+    }
+
+    :root[data-theme="dark"] .theme-knob {
+      transform: translateX(38px);
+      background:
+        radial-gradient(circle at 38% 32%, #ffffff 0 12%, #bae6fd 14% 38%, #38bdf8 100%);
+      box-shadow:
+        0 5px 14px rgba(56, 189, 248, 0.30),
+        inset 0 1px 0 rgba(255, 255, 255, 0.82);
+    }
+
+    :root[data-theme="dark"] .chat-panel,
+    :root[data-theme="dark"] .side-panel {
+      background:
+        linear-gradient(180deg, rgba(14, 24, 48, 0.92), rgba(5, 10, 24, 0.82)),
+        var(--panel);
+      box-shadow:
+        0 18px 50px rgba(0, 0, 0, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    :root[data-theme="dark"] .panel-head {
+      background: linear-gradient(90deg, rgba(34, 211, 238, 0.13), rgba(236, 72, 153, 0.10));
+    }
+
+    :root[data-theme="dark"] .message.assistant {
+      background:
+        linear-gradient(180deg, rgba(20, 31, 56, 0.90), rgba(15, 23, 42, 0.78));
+      border-color: rgba(56, 189, 248, 0.18);
+      box-shadow:
+        0 10px 24px rgba(0, 0, 0, 0.20),
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    }
+
+    :root[data-theme="dark"] .message.user {
+      background:
+        linear-gradient(135deg, rgba(2, 132, 199, 0.96), rgba(79, 70, 229, 0.90));
+      box-shadow:
+        0 12px 24px rgba(2, 132, 199, 0.18),
+        inset 0 1px 0 rgba(255, 255, 255, 0.20);
+    }
+
+    :root[data-theme="dark"] .compose {
+      background: rgba(15, 23, 42, 0.46);
+    }
+
+    main {
+      position: relative;
+      z-index: 1;
+      width: min(1180px, calc(100vw - 32px));
+      height: calc(100vh - 92px);
+      margin: 16px auto;
+      display: block;
+    }
+
+    .chat-panel,
+    .side-panel {
+      min-height: 0;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(239, 246, 255, 0.88)),
+        var(--panel);
+      box-shadow:
+        0 18px 44px rgba(37, 99, 235, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.90);
+      overflow: hidden;
+    }
+
+    .chat-panel {
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr) auto;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 16px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.66);
+    }
+
+    .panel-head h2,
+    .side-panel h2 {
+      margin: 0;
+      font-size: 16px;
+    }
+
+    .head-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .hint {
+      margin: 5px 0 0;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 6px 10px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .status.ok {
+      border-color: rgba(45, 212, 191, 0.42);
+      color: var(--ok);
+    }
+
+    .status.error {
+      border-color: rgba(248, 113, 113, 0.45);
+      color: var(--danger);
+    }
+
+    .messages {
+      position: relative;
+      min-height: 0;
+      overflow: auto;
+      padding: 18px 20px;
+      display: grid;
+      align-items: start;
+      align-content: start;
+      gap: 10px;
+      scroll-behavior: smooth;
+    }
+
+    .messages-wrap {
+      position: relative;
+      min-height: 0;
+      display: grid;
+      overflow: hidden;
+    }
+
+    .scroll-bottom {
+      position: absolute;
+      right: 18px;
+      bottom: 18px;
+      width: 38px;
+      height: 38px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      color: var(--accent);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 10px 24px rgba(37, 99, 235, 0.16);
+      z-index: 3;
+    }
+
+    .scroll-bottom.show {
+      display: inline-flex;
+    }
+
+    .message {
+      width: fit-content;
+      max-width: min(820px, 78%);
+      position: relative;
+      border: 1px solid rgba(37, 99, 235, 0.12);
+      border-radius: 18px;
+      padding: 11px 15px;
+      line-height: 1.62;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      align-self: start;
+      box-shadow:
+        0 8px 20px rgba(15, 23, 42, 0.07),
+        inset 0 1px 0 rgba(255, 255, 255, 0.86);
+    }
+
+    .message-body {
+      display: block;
+      font-size: 14.5px;
+      letter-spacing: 0.005em;
+    }
+
+    .message-agent {
+      margin: 0 0 5px 2px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 850;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .message.user .message-agent {
+      color: rgba(255, 255, 255, 0.78);
+    }
+
+    .message-body p {
+      margin: 0 0 0.72em;
+    }
+
+    .message-body > :first-child {
+      margin-top: 0;
+    }
+
+    .message-body > :last-child {
+      margin-bottom: 0;
+    }
+
+    .message-body h1,
+    .message-body h2,
+    .message-body h3,
+    .message-body h4 {
+      margin: 0.92em 0 0.42em;
+      color: var(--text);
+      line-height: 1.28;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .message-body h1 { font-size: 21px; }
+    .message-body h2 { font-size: 18px; }
+    .message-body h3 { font-size: 16px; }
+    .message-body h4 {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .message-body hr {
+      width: 100%;
+      height: 1px;
+      margin: 12px 0;
+      border: none;
+      background: linear-gradient(90deg, transparent, rgba(37, 99, 235, 0.30), transparent);
+    }
+
+    .message-body ul,
+    .message-body ol {
+      margin: 0.34em 0 0.82em;
+      padding-left: 1.35em;
+    }
+
+    .message-body li {
+      margin: 0.28em 0;
+      padding-left: 0.12em;
+    }
+
+    .message-body li::marker {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .message-body blockquote {
+      margin: 0.76em 0;
+      padding: 0.56em 0.82em;
+      border-left: 3px solid rgba(37, 99, 235, 0.42);
+      border-radius: 0 10px 10px 0;
+      background: rgba(37, 99, 235, 0.06);
+      color: #334155;
+    }
+
+    .message-body a {
+      color: var(--accent);
+      font-weight: 650;
+      text-decoration: none;
+      border-bottom: 1px solid rgba(37, 99, 235, 0.30);
+    }
+
+    .message-body a:hover {
+      border-bottom-color: var(--accent);
+    }
+
+    .message-body img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      border-radius: 13px;
+      border: 1px solid rgba(37, 99, 235, 0.16);
+      background: rgba(255, 255, 255, 0.72);
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    .message-body figure {
+      margin: 0.82em 0;
+    }
+
+    .message-body figcaption {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+    }
+
+    .footnote-ref {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.3em;
+      height: 1.3em;
+      margin-left: 2px;
+      border-radius: 999px;
+      background: rgba(37, 99, 235, 0.10);
+      color: var(--accent);
+      font-size: 0.72em;
+      font-weight: 800;
+      line-height: 1;
+      vertical-align: super;
+      border-bottom: none;
+    }
+
+    .footnotes {
+      margin-top: 1em;
+      padding-top: 0.72em;
+      border-top: 1px solid rgba(37, 99, 235, 0.16);
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    .footnotes ol {
+      margin: 0;
+      padding-left: 1.45em;
+    }
+
+    .footnotes li {
+      margin: 0.36em 0;
+      padding-left: 0.1em;
+    }
+
+    .message-body table {
+      width: 100%;
+      min-width: 420px;
+      border-collapse: separate;
+      border-spacing: 0;
+      overflow: hidden;
+      border: 1px solid rgba(37, 99, 235, 0.18);
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.45;
+      background: rgba(255, 255, 255, 0.66);
+      box-shadow: 0 8px 18px rgba(15, 23, 42, 0.04);
+    }
+
+    .table-scroll {
+      max-width: 100%;
+      margin: 0.78em 0;
+      overflow-x: auto;
+      border-radius: 12px;
+      scrollbar-width: thin;
+    }
+
+    .message-body th,
+    .message-body td {
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .message-body th {
+      background: rgba(37, 99, 235, 0.10);
+      color: var(--text);
+      font-weight: 750;
+    }
+
+    .message-body tbody tr:nth-child(even) td {
+      background: rgba(37, 99, 235, 0.035);
+    }
+
+    .message-body tr:last-child td {
+      border-bottom: none;
+    }
+
+    .message.user {
+      justify-self: end;
+      max-width: min(720px, 72%);
+      border: none;
+      border-bottom-right-radius: 5px;
+      color: #ffffff;
+      background:
+        linear-gradient(135deg, #2563eb 0%, #6366f1 58%, #7c3aed 100%);
+      box-shadow:
+        0 10px 22px rgba(37, 99, 235, 0.20),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+
+    .message.user .message-body a,
+    .message.user .message-body li::marker {
+      color: #ffffff;
+      border-bottom-color: rgba(255, 255, 255, 0.46);
+    }
+
+    .message.user .message-body blockquote {
+      background: rgba(255, 255, 255, 0.13);
+      border-left-color: rgba(255, 255, 255, 0.60);
+      color: rgba(255, 255, 255, 0.92);
+    }
+
+    .message.assistant {
+      justify-self: start;
+      border-bottom-left-radius: 5px;
+      border-color: rgba(37, 99, 235, 0.14);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 251, 255, 0.94));
+    }
+
+    .message.assistant.streaming::after {
+      content: "";
+      display: inline-block;
+      width: 7px;
+      height: 1.2em;
+      margin-left: 3px;
+      vertical-align: -0.2em;
+      border-radius: 999px;
+      background: var(--accent);
+      animation: cursor-blink 0.9s steps(2, start) infinite;
+    }
+
+    @keyframes cursor-blink {
+      50% {
+        opacity: 0;
+      }
+    }
+
+    .message.error {
+      justify-self: start;
+      border-color: rgba(225, 29, 72, 0.30);
+      background:
+        linear-gradient(180deg, rgba(255, 241, 242, 0.98), rgba(255, 228, 230, 0.88));
+      color: var(--danger);
+    }
+
+    .message.activity {
+      justify-self: start;
+      width: min(760px, 82%);
+      max-width: min(760px, 82%);
+      padding: 0;
+      border: none;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .activity-card {
+      display: grid;
+      gap: 8px;
+      border: 1px solid rgba(37, 99, 235, 0.16);
+      border-radius: 15px;
+      padding: 10px 12px;
+      background:
+        linear-gradient(180deg, rgba(239, 246, 255, 0.86), rgba(255, 255, 255, 0.72));
+      color: var(--muted);
+      box-shadow:
+        0 8px 22px rgba(37, 99, 235, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.76);
+    }
+
+    .activity-card.tool {
+      border-color: rgba(124, 58, 237, 0.22);
+      background:
+        linear-gradient(180deg, rgba(245, 243, 255, 0.90), rgba(239, 246, 255, 0.72));
+    }
+
+    .activity-card.result {
+      border-color: rgba(5, 150, 105, 0.24);
+      background:
+        linear-gradient(180deg, rgba(236, 253, 245, 0.90), rgba(240, 253, 250, 0.70));
+    }
+
+    .activity-card.error {
+      border-color: rgba(225, 29, 72, 0.24);
+      background:
+        linear-gradient(180deg, rgba(255, 241, 242, 0.94), rgba(255, 255, 255, 0.72));
+    }
+
+    .activity-card.thinking {
+      border-color: rgba(14, 165, 233, 0.22);
+      background:
+        linear-gradient(180deg, rgba(240, 249, 255, 0.92), rgba(239, 246, 255, 0.72));
+    }
+
+    .activity-card.subagent {
+      border-color: rgba(79, 70, 229, 0.24);
+      background:
+        linear-gradient(180deg, rgba(238, 242, 255, 0.94), rgba(245, 243, 255, 0.74));
+    }
+
+    .activity-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .activity-agent {
+      width: fit-content;
+      border-radius: 999px;
+      padding: 3px 8px;
+      background: rgba(37, 99, 235, 0.08);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 850;
+      letter-spacing: 0.035em;
+      text-transform: uppercase;
+    }
+
+    .activity-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      color: var(--text);
+      font-weight: 800;
+    }
+
+    .activity-dot {
+      width: 9px;
+      height: 9px;
+      flex: 0 0 auto;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.10);
+    }
+
+    .activity-card.tool .activity-dot {
+      background: var(--accent-2);
+      box-shadow: 0 0 0 5px rgba(124, 58, 237, 0.10);
+    }
+
+    .activity-card.result .activity-dot {
+      background: var(--ok);
+      box-shadow: 0 0 0 5px rgba(5, 150, 105, 0.10);
+    }
+
+    .activity-card.error .activity-dot {
+      background: var(--danger);
+      box-shadow: 0 0 0 5px rgba(225, 29, 72, 0.10);
+    }
+
+    .activity-card.thinking .activity-dot {
+      background: #0ea5e9;
+      box-shadow: 0 0 0 5px rgba(14, 165, 233, 0.10);
+      animation: pulse-dot 1.2s ease-in-out infinite;
+    }
+
+    .activity-card.subagent .activity-dot {
+      background: #4f46e5;
+      box-shadow: 0 0 0 5px rgba(79, 70, 229, 0.10);
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% {
+        transform: scale(1);
+        opacity: 0.72;
+      }
+      50% {
+        transform: scale(1.22);
+        opacity: 1;
+      }
+    }
+
+    .activity-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .activity-badge {
+      flex: 0 0 auto;
+      border-radius: 999px;
+      padding: 3px 8px;
+      border: 1px solid rgba(37, 99, 235, 0.15);
+      background: rgba(255, 255, 255, 0.58);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .activity-summary {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.48;
+    }
+
+    .activity-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .activity-chip {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      border-radius: 999px;
+      padding: 3px 8px;
+      background: rgba(37, 99, 235, 0.07);
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .activity-details {
+      border: 1px solid rgba(37, 99, 235, 0.12);
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.56);
+      overflow: hidden;
+    }
+
+    .activity-details summary {
+      cursor: pointer;
+      padding: 7px 10px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 750;
+    }
+
+    .activity-details pre {
+      max-height: 260px;
+      margin: 0;
+      border: none;
+      border-top: 1px solid rgba(37, 99, 235, 0.10);
+      border-radius: 0;
+      box-shadow: none;
+      background: rgba(255, 255, 255, 0.50);
+      font-size: 12px;
+    }
+
+    .role {
+      display: none;
+    }
+
+    .message pre {
+      margin: 0.78em 0;
+      overflow: auto;
+      border: 1px solid rgba(37, 99, 235, 0.18);
+      border-radius: 13px;
+      padding: 12px 14px;
+      background:
+        linear-gradient(180deg, rgba(248, 250, 252, 0.98), rgba(239, 246, 255, 0.94));
+      color: #1e293b;
+      line-height: 1.56;
+      scrollbar-width: thin;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.72),
+        0 8px 18px rgba(15, 23, 42, 0.05);
+    }
+
+    .message code {
+      border: 1px solid rgba(37, 99, 235, 0.12);
+      border-radius: 6px;
+      padding: 0.12em 0.36em;
+      background: rgba(37, 99, 235, 0.07);
+      color: #1e3a8a;
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+    }
+
+    .message pre code {
+      border: none;
+      padding: 0;
+      background: transparent;
+      color: inherit;
+      font-size: 13px;
+      line-height: inherit;
+    }
+
+    :root[data-theme="dark"] .message pre {
+      border-color: rgba(34, 211, 238, 0.22);
+      background:
+        linear-gradient(180deg, rgba(15, 23, 42, 0.96), rgba(2, 6, 23, 0.90));
+      color: #dbeafe;
+    }
+
+    :root[data-theme="dark"] .message code {
+      color: #dffbff;
+      border-color: rgba(148, 163, 184, 0.16);
+      background: rgba(15, 23, 42, 0.48);
+    }
+
+    :root[data-theme="dark"] .message-body blockquote {
+      border-left-color: rgba(56, 189, 248, 0.48);
+      background: rgba(56, 189, 248, 0.08);
+      color: #cbd5e1;
+    }
+
+    :root[data-theme="dark"] .message-body table {
+      background: rgba(15, 23, 42, 0.52);
+      border-color: rgba(56, 189, 248, 0.18);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+    }
+
+    :root[data-theme="dark"] .message-body img {
+      border-color: rgba(56, 189, 248, 0.18);
+      background: rgba(15, 23, 42, 0.62);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
+    }
+
+    :root[data-theme="dark"] .footnote-ref {
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+    }
+
+    :root[data-theme="dark"] .footnotes {
+      border-top-color: rgba(56, 189, 248, 0.18);
+    }
+
+    :root[data-theme="dark"] .message-body tbody tr:nth-child(even) td {
+      background: rgba(56, 189, 248, 0.045);
+    }
+
+    :root[data-theme="dark"] .message pre code {
+      background: transparent;
+      color: inherit;
+    }
+
+    :root[data-theme="dark"] .activity-card {
+      border-color: rgba(56, 189, 248, 0.18);
+      background:
+        linear-gradient(180deg, rgba(15, 23, 42, 0.88), rgba(8, 14, 29, 0.72));
+      box-shadow:
+        0 10px 24px rgba(0, 0, 0, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    :root[data-theme="dark"] .activity-card.tool {
+      border-color: rgba(167, 139, 250, 0.22);
+      background:
+        linear-gradient(180deg, rgba(30, 27, 75, 0.78), rgba(15, 23, 42, 0.72));
+    }
+
+    :root[data-theme="dark"] .activity-card.result {
+      border-color: rgba(45, 212, 191, 0.22);
+      background:
+        linear-gradient(180deg, rgba(6, 78, 59, 0.44), rgba(15, 23, 42, 0.70));
+    }
+
+    :root[data-theme="dark"] .activity-card.error {
+      border-color: rgba(248, 113, 113, 0.24);
+      background:
+        linear-gradient(180deg, rgba(76, 5, 25, 0.48), rgba(15, 23, 42, 0.72));
+    }
+
+    :root[data-theme="dark"] .activity-card.thinking {
+      border-color: rgba(56, 189, 248, 0.22);
+      background:
+        linear-gradient(180deg, rgba(8, 47, 73, 0.48), rgba(15, 23, 42, 0.72));
+    }
+
+    :root[data-theme="dark"] .activity-card.subagent {
+      border-color: rgba(129, 140, 248, 0.24);
+      background:
+        linear-gradient(180deg, rgba(30, 27, 75, 0.64), rgba(15, 23, 42, 0.72));
+    }
+
+    :root[data-theme="dark"] .activity-badge,
+    :root[data-theme="dark"] .activity-details {
+      border-color: rgba(148, 163, 184, 0.16);
+      background: rgba(15, 23, 42, 0.46);
+    }
+
+    :root[data-theme="dark"] .activity-chip {
+      background: rgba(56, 189, 248, 0.09);
+    }
+
+    :root[data-theme="dark"] .activity-agent {
+      background: rgba(56, 189, 248, 0.10);
+      color: #7dd3fc;
+    }
+
+    :root[data-theme="dark"] .activity-details pre {
+      border-top-color: rgba(148, 163, 184, 0.14);
+      background: rgba(2, 6, 23, 0.36);
+    }
+
+    .compose {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      padding: 14px;
+      border-top: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.62);
+    }
+
+    textarea,
+    input {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 11px 12px;
+      color: var(--text);
+      background: var(--input);
+      font: inherit;
+    }
+
+    textarea {
+      min-height: 72px;
+      max-height: 180px;
+      resize: vertical;
+    }
+
+    textarea:focus,
+    input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .side-panel {
+      padding: 16px;
+      display: grid;
+      align-content: start;
+      gap: 14px;
+    }
+
+    .templates {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 14px 0;
+    }
+
+    .template {
+      width: auto;
+      text-align: left;
+      border-radius: 999px;
+      padding: 6px 10px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .meta-card {
+      display: grid;
+      gap: 8px;
+      border: 1px solid rgba(37, 99, 235, 0.14);
+      border-radius: 14px;
+      padding: 12px;
+      background: rgba(255, 255, 255, 0.76);
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+
+    .meta-card strong {
+      color: var(--text);
+    }
+
+    .confirmation-card {
+      display: grid;
+      gap: 10px;
+      margin-top: 10px;
+      border: 1px solid rgba(180, 83, 9, 0.28);
+      border-radius: 14px;
+      padding: 12px;
+      background:
+        linear-gradient(180deg, rgba(255, 251, 235, 0.96), rgba(254, 243, 199, 0.68));
+      color: #78350f;
+      box-shadow: 0 10px 24px rgba(180, 83, 9, 0.10);
+    }
+
+    .confirmation-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-weight: 850;
+      color: #92400e;
+    }
+
+    .confirmation-tag {
+      border-radius: 999px;
+      padding: 3px 8px;
+      background: rgba(180, 83, 9, 0.12);
+      color: #92400e;
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .confirmation-summary {
+      margin: 0;
+      color: #78350f;
+      line-height: 1.55;
+    }
+
+    .confirmation-details {
+      max-height: 260px;
+      overflow: auto;
+      border: 1px solid rgba(180, 83, 9, 0.16);
+      border-radius: 11px;
+      padding: 10px;
+      background: rgba(255, 255, 255, 0.62);
+      color: #422006;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+
+    .confirmation-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    .confirmation-actions button {
+      padding: 7px 11px;
+      font-size: 12px;
+    }
+
+    .confirmation-actions .confirm-run {
+      border-color: rgba(5, 150, 105, 0.58);
+      color: #ffffff;
+      background: linear-gradient(135deg, #059669, #0d9488);
+    }
+
+    .confirmation-actions .confirm-cancel {
+      color: #92400e;
+      background: rgba(255, 255, 255, 0.70);
+    }
+
+    :root[data-theme="dark"] .confirmation-card {
+      border-color: rgba(251, 191, 36, 0.28);
+      background:
+        linear-gradient(180deg, rgba(69, 46, 8, 0.72), rgba(30, 24, 10, 0.62));
+      color: #fde68a;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+    }
+
+    :root[data-theme="dark"] .confirmation-title,
+    :root[data-theme="dark"] .confirmation-tag,
+    :root[data-theme="dark"] .confirmation-summary {
+      color: #fbbf24;
+    }
+
+    :root[data-theme="dark"] .confirmation-tag {
+      background: rgba(251, 191, 36, 0.12);
+    }
+
+    :root[data-theme="dark"] .confirmation-details {
+      border-color: rgba(251, 191, 36, 0.18);
+      background: rgba(15, 23, 42, 0.48);
+      color: #fde68a;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      z-index: 30;
+      display: none;
+      transform: translateX(-50%);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.96);
+      color: var(--text);
+      box-shadow: 0 14px 34px rgba(37, 99, 235, 0.18);
+    }
+
+    .toast.show {
+      display: block;
+    }
+
+    @media (max-width: 860px) {
+      main {
+        height: auto;
+        min-height: calc(100vh - 92px);
+        grid-template-columns: 1fr;
+      }
+
+      .chat-panel {
+        min-height: 680px;
+      }
+
+      .compose {
+        grid-template-columns: 1fr;
+      }
+
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>VAF Agent</h1>
+      <p class="hint">Browser chat for Hermes Agent, backed by your local GPT55 proxy.</p>
+    </div>
+    <div class="head-actions">
+      <button class="theme-toggle" id="btn-theme" type="button" aria-label="Toggle theme" aria-pressed="true" title="Switch theme">
+        <span class="theme-icon sun-icon" aria-hidden="true">☀</span>
+        <span class="theme-icon moon-icon" aria-hidden="true">☾</span>
+        <span class="theme-knob" aria-hidden="true"></span>
+      </button>
+      <span class="status" id="status">Checking Hermes</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="chat-panel">
+      <div class="panel-head">
+        <div>
+          <h2>Agent Chat</h2>
+          <p class="hint">Messages are sent to Hermes API server through this local VAF page server.</p>
+        </div>
+        <div class="head-actions">
+          <span class="status" id="endpoint">Loading endpoint</span>
+          <span class="status" id="model">hermes-agent</span>
+          <button class="small" id="clear" type="button">Clear Chat</button>
+        </div>
+      </div>
+
+      <div class="templates">
+        <button class="template" type="button" data-prompt="介绍一下你现在能使用的工具，并说明你当前工作目录。">Show agent tools</button>
+        <button class="template" type="button" data-prompt="检查当前 VAF 项目结构，告诉我有哪些关键文件。">Inspect VAF project</button>
+        <button class="template" type="button" data-prompt="帮我确认本地 GPT55 proxy 和 Hermes gateway 的调用链是否健康。">Check proxy chain</button>
+        <button class="template" type="button" data-prompt="给我一个把这个页面嵌入现有应用的最小方案。">Integration plan</button>
+      </div>
+
+      <div class="messages-wrap">
+        <div class="messages" id="messages"></div>
+        <button class="scroll-bottom" id="scroll-bottom" type="button" aria-label="Scroll to latest message">↓</button>
+      </div>
+
+      <form class="compose" id="compose">
+        <textarea id="input" placeholder="Ask Hermes Agent..." rows="3"></textarea>
+        <button class="primary" id="send" type="submit">Send</button>
+      </form>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const messagesEl = document.getElementById("messages");
+    const inputEl = document.getElementById("input");
+    const sendEl = document.getElementById("send");
+    const statusEl = document.getElementById("status");
+    const endpointEl = document.getElementById("endpoint");
+    const modelEl = document.getElementById("model");
+    const toastEl = document.getElementById("toast");
+    const themeButton = document.getElementById("btn-theme");
+    const scrollBottomButton = document.getElementById("scroll-bottom");
+    const STORAGE_KEY = "vaf-agent-chat-history";
+    const PENDING_REQUEST_KEY = "vaf-agent-pending-request";
+    const THEME_KEY = "vaf-theme";
+    const CONFIRMATION_INSTRUCTION = `When an available tool requires explicit user confirmation before execution, do not call that tool immediately. First show the user the full final parameters and include exactly one fenced confirmation block using this format:
+
+\`\`\`vaf-confirmation
+{
+  "title": "Confirm execution",
+  "tool_name": "tool_name_here",
+  "summary": "Complete human-readable confirmation summary.",
+  "parameters": {
+    "all": "final tool parameters except confirmed/confirmation_summary"
+  }
+}
+\`\`\`
+
+The VAF chat UI will render this as a confirmation card. When the user clicks Confirm, they will send a VAF_CONFIRM_EXECUTION message. Only then call the tool with confirmed=true and confirmation_summary set to the confirmed summary.`;
+
+    let messages = loadMessages();
+    let confirmationRequests = new Map();
+    let streamingRenderTimer = null;
+    let streamingRenderQueue = "";
+    let streamingRenderedContent = "";
+    let streamingDrainResolvers = [];
+    let pageIsUnloading = false;
+    let activeToolActivities = new Map();
+    let genericEventCount = 0;
+
+    function applyTheme(theme) {
+      const normalizedTheme = theme === "dark" ? "dark" : "light";
+      document.documentElement.dataset.theme = normalizedTheme;
+      themeButton.setAttribute("aria-pressed", String(normalizedTheme === "light"));
+      themeButton.title = normalizedTheme === "light" ? "Switch to dark theme" : "Switch to light theme";
+      themeButton.setAttribute("aria-label", themeButton.title);
+    }
+
+    function toggleTheme() {
+      const nextTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      localStorage.setItem(THEME_KEY, nextTheme);
+      applyTheme(nextTheme);
+      showToast(nextTheme === "light" ? "Switched to light theme" : "Switched to dark theme");
+    }
+
+    function loadMessages() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return normalizeStoredMessages(JSON.parse(raw));
+      } catch {
+        // Ignore corrupted local history.
+      }
+      return [
+        {
+          role: "assistant",
+          content: "你好，我是 VAF Agent Chat。请先确认 VAF GPT55 proxy 和 Hermes gateway 正在运行，然后直接提问。",
+        },
+      ];
+    }
+
+    function normalizeStoredMessages(storedMessages) {
+      if (!Array.isArray(storedMessages)) return [];
+      return storedMessages.map((message) => {
+        if (!message || typeof message !== "object") return message;
+        if (message.role === "user" && typeof message.content === "string") {
+          if (message.content.startsWith("VAF_CONFIRM_EXECUTION")) {
+            return { ...message, displayContent: "确认执行" };
+          }
+          if (message.content.startsWith("VAF_CANCEL_EXECUTION")) {
+            return { ...message, displayContent: "取消执行" };
+          }
+        }
+        if (message.role === "assistant" && !message.agentName) {
+          return { ...message, agentName: "Hermes" };
+        }
+        if (message.role === "assistant" && message.agentName === "Orchestrator") {
+          return { ...message, agentName: "Hermes" };
+        }
+        if (message.role === "error" && !message.agentName) {
+          return { ...message, agentName: "System" };
+        }
+        return message;
+      });
+    }
+
+    function saveMessages() {
+      messages = normalizeStoredMessages(messages);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-40)));
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function isSafeMarkdownUrl(value) {
+      return /^(https?:\/\/|\/|\.\/|\.\.\/|data:image\/(?:png|jpe?g|gif|webp);base64,)/i.test(value);
+    }
+
+    function renderInlineMarkdown(value, footnotes = null) {
+      return escapeHtml(value)
+        .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt, src) => {
+          if (!isSafeMarkdownUrl(src)) return match;
+          const safeAlt = escapeHtml(alt);
+          const safeSrc = escapeHtml(src);
+          return `<img src="${safeSrc}" alt="${safeAlt}" loading="lazy" referrerpolicy="no-referrer">`;
+        })
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+        .replace(/\[\^([^\]]+)\]/g, (_match, id) => {
+          if (!footnotes || !footnotes.has(id)) return `<sup>[${escapeHtml(id)}]</sup>`;
+          const index = footnotes.get(id).index;
+          return `<a class="footnote-ref" href="#fn-${index}" id="fnref-${index}" aria-label="Footnote ${index}">${index}</a>`;
+        })
+        .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, href) => {
+          if (!isSafeMarkdownUrl(href)) return match;
+          return `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+        });
+    }
+
+    function extractFootnotes(value) {
+      const footnotes = new Map();
+      const content = value.replace(/^\[\^([^\]]+)\]:\s+(.+)$/gm, (_match, id, text) => {
+        if (!footnotes.has(id)) {
+          footnotes.set(id, { index: footnotes.size + 1, text });
+        }
+        return "";
+      });
+      return { content, footnotes };
+    }
+
+    function renderFootnotes(footnotes) {
+      if (!footnotes || footnotes.size === 0) return "";
+      const items = [...footnotes.values()]
+        .map((footnote) => `<li id="fn-${footnote.index}">${renderInlineMarkdown(footnote.text, footnotes)} <a href="#fnref-${footnote.index}" aria-label="Back to content">↩</a></li>`)
+        .join("");
+      return `<section class="footnotes"><ol>${items}</ol></section>`;
+    }
+
+    function isImageOnlyMarkdown(line) {
+      return /^!\[[^\]]*\]\([^\s)]+\)$/.test(line.trim());
+    }
+
+    function renderImageFigure(line, footnotes = null) {
+      const match = line.trim().match(/^!\[([^\]]*)\]\(([^\s)]+)\)$/);
+      const alt = match?.[1] || "";
+      const caption = alt ? `<figcaption>${renderInlineMarkdown(alt, footnotes)}</figcaption>` : "";
+      return `<figure>${renderInlineMarkdown(line.trim(), footnotes)}${caption}</figure>`;
+    }
+
+    function splitMarkdownTableRow(line) {
+      const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+      return trimmed.split("|").map((cell) => cell.trim());
+    }
+
+    function isMarkdownTable(lines) {
+      if (lines.length < 2) return false;
+      const separator = lines[1].trim();
+      return lines[0].includes("|") && /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(separator);
+    }
+
+    function renderMarkdownTable(lines, footnotes = null) {
+      const headers = splitMarkdownTableRow(lines[0]);
+      const rows = lines.slice(2).filter((line) => line.includes("|")).map(splitMarkdownTableRow);
+      return `
+        <div class="table-scroll">
+        <table>
+          <thead><tr>${headers.map((header) => `<th>${renderInlineMarkdown(header, footnotes)}</th>`).join("")}</tr></thead>
+          <tbody>${rows.map((row) => `<tr>${headers.map((_, index) => `<td>${renderInlineMarkdown(row[index] || "", footnotes)}</td>`).join("")}</tr>`).join("")}</tbody>
+        </table>
+        </div>`;
+    }
+
+    function isMarkdownHeading(line) {
+      return /^#{1,4}\s+/.test(line.trim());
+    }
+
+    function renderMarkdownHeading(line, footnotes = null) {
+      const match = line.trim().match(/^(#{1,4})\s+(.+)$/);
+      const level = match[1].length;
+      return `<h${level}>${renderInlineMarkdown(match[2], footnotes)}</h${level}>`;
+    }
+
+    function isMarkdownHr(line) {
+      return /^([-*_])(?:\s*\1){2,}\s*$/.test(line.trim());
+    }
+
+    function isUnorderedListLine(line) {
+      return /^[-*]\s+/.test(line.trim());
+    }
+
+    function isOrderedListLine(line) {
+      return /^\d+\.\s+/.test(line.trim());
+    }
+
+    function isBlockquoteLine(line) {
+      return /^>\s?/.test(line.trim());
+    }
+
+    function renderMarkdownLines(lines, footnotes = null) {
+      const rendered = [];
+      for (let index = 0; index < lines.length; index += 1) {
+        const line = lines[index];
+        if (isMarkdownHr(line)) {
+          rendered.push("<hr>");
+          continue;
+        }
+        if (isMarkdownHeading(line)) {
+          rendered.push(renderMarkdownHeading(line, footnotes));
+          continue;
+        }
+        if (isImageOnlyMarkdown(line)) {
+          rendered.push(renderImageFigure(line, footnotes));
+          continue;
+        }
+        if (isBlockquoteLine(line)) {
+          const quoteLines = [];
+          while (index < lines.length && isBlockquoteLine(lines[index])) {
+            quoteLines.push(lines[index].trim().replace(/^>\s?/, ""));
+            index += 1;
+          }
+          index -= 1;
+          rendered.push(`<blockquote>${quoteLines.map((quoteLine) => renderInlineMarkdown(quoteLine, footnotes)).join("<br>")}</blockquote>`);
+          continue;
+        }
+        if (isUnorderedListLine(line)) {
+          const items = [];
+          while (index < lines.length && isUnorderedListLine(lines[index])) {
+            items.push(lines[index].trim().replace(/^[-*]\s+/, ""));
+            index += 1;
+          }
+          index -= 1;
+          rendered.push(`<ul>${items.map((item) => `<li>${renderInlineMarkdown(item, footnotes)}</li>`).join("")}</ul>`);
+          continue;
+        }
+        if (isOrderedListLine(line)) {
+          const items = [];
+          while (index < lines.length && isOrderedListLine(lines[index])) {
+            items.push(lines[index].trim().replace(/^\d+\.\s+/, ""));
+            index += 1;
+          }
+          index -= 1;
+          rendered.push(`<ol>${items.map((item) => `<li>${renderInlineMarkdown(item, footnotes)}</li>`).join("")}</ol>`);
+          continue;
+        }
+
+        const paragraphLines = [];
+        while (
+          index < lines.length
+          && !isMarkdownHr(lines[index])
+          && !isMarkdownHeading(lines[index])
+          && !isImageOnlyMarkdown(lines[index])
+          && !isBlockquoteLine(lines[index])
+          && !isUnorderedListLine(lines[index])
+          && !isOrderedListLine(lines[index])
+        ) {
+          paragraphLines.push(lines[index]);
+          index += 1;
+        }
+        index -= 1;
+        if (paragraphLines.some((paragraphLine) => paragraphLine.trim())) {
+          rendered.push(`<p>${paragraphLines.map((paragraphLine) => renderInlineMarkdown(paragraphLine, footnotes)).join("<br>")}</p>`);
+        }
+      }
+      return rendered.join("");
+    }
+
+    function renderMarkdown(value) {
+      const extracted = extractFootnotes(value);
+      const normalizedContent = extracted.content.replace(/<br\s*\/?>/gi, "\n").replace(/&lt;br\s*\/?&gt;/gi, "\n");
+      const blocks = [];
+      const fencePattern = /```[^\n]*\n?([\s\S]*?)```/g;
+      let cursor = 0;
+      let match;
+      while ((match = fencePattern.exec(normalizedContent)) !== null) {
+        if (match.index > cursor) {
+          blocks.push({ type: "text", value: normalizedContent.slice(cursor, match.index) });
+        }
+        blocks.push({ type: "code", value: match[1].replace(/\n$/, "") });
+        cursor = fencePattern.lastIndex;
+      }
+      if (cursor < normalizedContent.length) blocks.push({ type: "text", value: normalizedContent.slice(cursor) });
+
+      const renderedBlocks = blocks.map((block) => {
+        if (block.type === "code") {
+          return `<pre><code>${escapeHtml(block.value)}</code></pre>`;
+        }
+        return block.value
+          .split(/\n{2,}/)
+          .map((paragraph) => paragraph.trim())
+          .filter(Boolean)
+          .map((paragraph) => {
+            const lines = paragraph.split("\n");
+            if (isMarkdownTable(lines)) {
+              return renderMarkdownTable(lines, extracted.footnotes);
+            }
+            return renderMarkdownLines(lines, extracted.footnotes);
+          })
+          .join("");
+      }).join("");
+      return `${renderedBlocks}${renderFootnotes(extracted.footnotes)}`;
+    }
+
+    function extractConfirmationBlocks(content) {
+      const confirmations = [];
+      let cleaned = "";
+      let cursor = 0;
+      const pattern = /```vaf-confirmation\s*([\s\S]*?)```/g;
+      let match;
+      while ((match = pattern.exec(content)) !== null) {
+        const rawJson = match[1].trim();
+        try {
+          const parsed = JSON.parse(rawJson);
+          confirmations.push(parsed);
+          cleaned += content.slice(cursor, match.index);
+          cursor = pattern.lastIndex;
+        } catch {
+          // Keep malformed blocks visible as normal markdown for debugging.
+        }
+      }
+      cleaned += content.slice(cursor);
+      return { cleaned, confirmations };
+    }
+
+    function confirmationSummary(confirmation) {
+      if (typeof confirmation.summary === "string" && confirmation.summary.trim()) {
+        return confirmation.summary.trim();
+      }
+      return JSON.stringify(confirmation.parameters || confirmation, null, 2);
+    }
+
+    function renderConfirmationCard(confirmation, id) {
+      const title = confirmation.title || "Confirm Execution";
+      const toolName = confirmation.tool_name || confirmation.tool || "tool";
+      const summary = confirmationSummary(confirmation);
+      const details = JSON.stringify(
+        {
+          tool_name: toolName,
+          parameters: confirmation.parameters || {},
+          confirmation_summary: summary,
+        },
+        null,
+        2,
+      );
+      return `
+        <section class="confirmation-card" data-confirm-card="${escapeHtml(id)}">
+          <div class="confirmation-title">
+            <span>${escapeHtml(title)}</span>
+            <span class="confirmation-tag">${escapeHtml(toolName)}</span>
+          </div>
+          <p class="confirmation-summary">${renderInlineMarkdown(summary)}</p>
+          <pre class="confirmation-details">${escapeHtml(details)}</pre>
+          <div class="confirmation-actions">
+            <button class="confirm-cancel" type="button" data-confirm-cancel="${escapeHtml(id)}">Cancel</button>
+            <button class="confirm-run" type="button" data-confirm-run="${escapeHtml(id)}">Confirm & Run</button>
+          </div>
+        </section>`;
+    }
+
+    function safeStringify(value) {
+      try {
+        return JSON.stringify(value, null, 2);
+      } catch {
+        return String(value);
+      }
+    }
+
+    function maybeParseJson(value) {
+      if (typeof value !== "string") return value;
+      try {
+        return JSON.parse(value);
+      } catch {
+        return value;
+      }
+    }
+
+    function compactText(value, maxLength = 180) {
+      const text = typeof value === "string" ? value : safeStringify(value);
+      const normalized = text.replace(/\s+/g, " ").trim();
+      if (normalized.length <= maxLength) return normalized;
+      return `${normalized.slice(0, maxLength - 1)}…`;
+    }
+
+    function normalizeActivityKind(kind) {
+      if (["tool", "result", "error", "status", "thinking", "subagent"].includes(kind)) return kind;
+      return "status";
+    }
+
+    function displayAgentName(value) {
+      const text = String(value || "").trim();
+      return text === "Orchestrator" ? "Hermes" : text || "Hermes";
+    }
+
+    function agentNameFromPayload(payload, fallback = "Hermes") {
+      const data = payload?.data || payload?.payload || payload || {};
+      return displayAgentName(
+        payload?.agentName
+        || payload?.agent_name
+        || payload?.worker_name
+        || payload?.from_agent
+        || payload?.subagent_name
+        || payload?.subagent_id
+        || payload?.child_session_id
+        || data?.agentName
+        || data?.agent_name
+        || data?.worker_name
+        || data?.from_agent
+        || data?.subagent_name
+        || data?.subagent_id
+        || data?.child_session_id
+        || fallback,
+      );
+    }
+
+    function renderActivityCard(activity) {
+      const kind = normalizeActivityKind(activity.kind);
+      const title = activity.title || "Agent Activity";
+      const badge = activity.badge || (kind === "tool" ? "tool call" : kind);
+      const summary = activity.summary || "";
+      const chips = Array.isArray(activity.chips) ? activity.chips.filter(Boolean) : [];
+      const details = activity.details === undefined ? null : activity.details;
+      const detailsLabel = activity.details_label || "Details";
+      const agentName = displayAgentName(activity.agentName || activity.agent_name || activity.agent);
+      return `
+        <section class="activity-card ${escapeHtml(kind)}">
+          <div class="activity-agent">${escapeHtml(agentName)}</div>
+          <div class="activity-head">
+            <div class="activity-title">
+              <span class="activity-dot" aria-hidden="true"></span>
+              <span class="activity-name">${escapeHtml(title)}</span>
+            </div>
+            <span class="activity-badge">${escapeHtml(badge)}</span>
+          </div>
+          ${summary ? `<p class="activity-summary">${renderInlineMarkdown(summary)}</p>` : ""}
+          ${chips.length ? `<div class="activity-meta">${chips.map((chip) => `<span class="activity-chip">${escapeHtml(chip)}</span>`).join("")}</div>` : ""}
+          ${details !== null ? `
+            <details class="activity-details">
+              <summary>${escapeHtml(detailsLabel)}</summary>
+              <pre><code>${escapeHtml(typeof details === "string" ? details : safeStringify(details))}</code></pre>
+            </details>` : ""}
+        </section>`;
+    }
+
+    function isNearBottom() {
+      return messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 48;
+    }
+
+    function scrollToBottom() {
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      updateScrollButton();
+    }
+
+    function updateScrollButton() {
+      scrollBottomButton.classList.toggle("show", !isNearBottom());
+    }
+
+    function visibleMessageContent(message) {
+      if (message.displayContent) return message.displayContent;
+      const content = message.content || "";
+      if (message.role === "user" && content.startsWith("VAF_CONFIRM_EXECUTION")) {
+        return "确认执行";
+      }
+      if (message.role === "user" && content.startsWith("VAF_CANCEL_EXECUTION")) {
+        return "取消执行";
+      }
+      return content;
+    }
+
+    function messageAgentName(message) {
+      if (message.role === "user") return "You";
+      if (message.role === "assistant") return displayAgentName(message.agentName || "Hermes");
+      if (message.role === "error") return "System";
+      return displayAgentName(message.agentName || message.role);
+    }
+
+    function shouldShowMessageAgent(message) {
+      return message.role !== "activity";
+    }
+
+    function renderMessages() {
+      confirmationRequests = new Map();
+      messagesEl.innerHTML = messages.map((message) => {
+        if (message.role === "activity") {
+          return `<div class="message activity"><div class="message-body">${renderActivityCard(message.activity || {})}</div></div>`;
+        }
+        const visibleContent = visibleMessageContent(message);
+        const { cleaned, confirmations } = extractConfirmationBlocks(visibleContent);
+        const confirmationHtml = confirmations.map((confirmation, confirmationIndex) => {
+          const id = `${messages.indexOf(message)}-${confirmationIndex}`;
+          confirmationRequests.set(id, confirmation);
+          return renderConfirmationCard(confirmation, id);
+        }).join("");
+        const agentLabel = shouldShowMessageAgent(message)
+          ? `<div class="message-agent">${escapeHtml(messageAgentName(message))}</div>`
+          : "";
+        return `<div class="message ${message.role}${message.streaming ? " streaming" : ""}"><div class="message-body">${agentLabel}${renderMarkdown(cleaned || "")}${confirmationHtml}</div></div>`;
+      }).join("");
+      requestAnimationFrame(updateScrollButton);
+    }
+
+    function insertActivityMessage(activity) {
+      const shouldFollow = isNearBottom();
+      const normalizedActivity = {
+        ...activity,
+        at: activity.at || new Date().toLocaleTimeString(),
+      };
+      const lastMessage = messages[messages.length - 1];
+      const insertIndex = lastMessage?.role === "assistant" && lastMessage.streaming
+        ? messages.length - 1
+        : messages.length;
+      messages.splice(insertIndex, 0, { role: "activity", activity: normalizedActivity });
+      renderMessages();
+      if (shouldFollow) requestAnimationFrame(scrollToBottom);
+    }
+
+    function upsertToolActivity(key, patch) {
+      const shouldFollow = isNearBottom();
+      const existing = activeToolActivities.get(key);
+      if (existing && Number.isInteger(existing.messageIndex)) {
+        const message = messages[existing.messageIndex];
+        if (message?.role === "activity") {
+          message.activity = { ...message.activity, ...patch };
+          activeToolActivities.set(key, { ...existing, activity: message.activity });
+          renderMessages();
+          if (shouldFollow) requestAnimationFrame(scrollToBottom);
+          return;
+        }
+      }
+
+      const activity = {
+        kind: "tool",
+        badge: "tool call",
+        ...patch,
+      };
+      const lastMessage = messages[messages.length - 1];
+      const insertIndex = lastMessage?.role === "assistant" && lastMessage.streaming
+        ? messages.length - 1
+        : messages.length;
+      messages.splice(insertIndex, 0, { role: "activity", activity });
+      activeToolActivities.set(key, { messageIndex: insertIndex, activity });
+      for (const entry of activeToolActivities.values()) {
+        if (entry.messageIndex >= insertIndex && entry.activity !== activity) {
+          entry.messageIndex += 1;
+        }
+      }
+      renderMessages();
+      if (shouldFollow) requestAnimationFrame(scrollToBottom);
+    }
+
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.add("show");
+      window.clearTimeout(showToast.timeout);
+      showToast.timeout = window.setTimeout(() => toastEl.classList.remove("show"), 2400);
+    }
+
+    function setStatus(kind, label) {
+      statusEl.className = `status ${kind || ""}`;
+      statusEl.textContent = label;
+    }
+
+    async function loadStatus() {
+      try {
+        const response = await fetch("/api/status");
+        const data = await response.json();
+        endpointEl.textContent = data.hermes_base_url || "Unknown";
+        modelEl.textContent = data.model || "hermes-agent";
+        if (data.health_ok && data.models_ok) {
+          setStatus("ok", "Hermes online");
+        } else {
+          setStatus("error", "Hermes unavailable");
+        }
+      } catch (error) {
+        setStatus("error", "Status failed");
+        endpointEl.textContent = error.message;
+      }
+    }
+
+    function extractAssistantText(payload) {
+      const choice = payload.choices?.[0];
+      const message = choice?.message;
+      if (typeof message?.content === "string") return message.content;
+      if (Array.isArray(message?.content)) {
+        return message.content.map((part) => part.text || part.content || "").join("");
+      }
+      return payload.output_text || JSON.stringify(payload, null, 2);
+    }
+
+    function extractChoice(payload) {
+      return Array.isArray(payload?.choices) && payload.choices.length ? payload.choices[0] : null;
+    }
+
+    function payloadEventName(payload) {
+      return String(payload?.type || payload?.event || payload?.upstream_event || "");
+    }
+
+    function extractToolCallsFromPayload(payload) {
+      const choice = extractChoice(payload);
+      const deltaCalls = choice?.delta?.tool_calls;
+      if (Array.isArray(deltaCalls) && deltaCalls.length) return deltaCalls;
+      const messageCalls = choice?.message?.tool_calls;
+      if (Array.isArray(messageCalls) && messageCalls.length) return messageCalls;
+      if (Array.isArray(payload?.tool_calls) && payload.tool_calls.length) return payload.tool_calls;
+      if (payload?.tool_call) return [payload.tool_call];
+      return [];
+    }
+
+    function activityKeyForToolCall(toolCall, fallbackIndex = 0) {
+      return toolCall.id || toolCall.call_id || toolCall.index || `${toolCall.function?.name || toolCall.name || "tool"}-${fallbackIndex}`;
+    }
+
+    function normalizeToolCall(toolCall) {
+      const fn = toolCall.function || toolCall;
+      const name = fn.name || toolCall.name || toolCall.tool_name || toolCall.id || "tool";
+      const args = fn.arguments ?? toolCall.arguments ?? toolCall.input ?? toolCall.params ?? "";
+      return {
+        name,
+        argumentsText: typeof args === "string" ? args : safeStringify(args),
+      };
+    }
+
+    function normalizeLooseToolEvent(payload) {
+      const eventType = payloadEventName(payload);
+      const data = payload?.data || payload?.payload || payload;
+      const name = payload?.tool_name
+        || payload?.name
+        || payload?.tool
+        || data?.tool_name
+        || data?.name
+        || data?.tool
+        || data?.serialized?.name
+        || data?.serialized?.id?.at?.(-1);
+      if (name === "_thinking") return null;
+      const input = payload?.input
+        ?? payload?.arguments
+        ?? payload?.args
+        ?? data?.input
+        ?? data?.arguments
+        ?? data?.args
+        ?? data?.tool_input;
+      const output = payload?.output
+        ?? payload?.result
+        ?? payload?.content
+        ?? data?.output
+        ?? data?.result
+        ?? data?.content;
+
+      if (!name && !/tool|function/i.test(eventType)) return null;
+
+      const status = String(payload?.status || data?.status || "");
+      const isEnd = /end|finish|finished|complete|completed|result|output/.test(eventType)
+        || /complete|completed|success|done/.test(status);
+      const isError = /fail|error/.test(eventType) || /fail|error/.test(status);
+      return {
+        key: payload?.toolCallId
+          || payload?.tool_call_id
+          || payload?.call_id
+          || payload?.run_id
+          || payload?.id
+          || `${name || "tool"}-${genericEventCount}`,
+        name: name || "tool",
+        kind: isError ? "error" : isEnd ? "result" : "tool",
+        badge: isError ? "tool error" : isEnd ? "tool result" : "tool call",
+        details: output ?? input ?? payload,
+        detailsLabel: isEnd || isError ? "Tool result" : "Tool input",
+        eventType,
+      };
+    }
+
+    function appendToolArguments(previous, next) {
+      if (!next) return previous || "";
+      if (!previous) return next;
+      if (next.startsWith(previous)) return next;
+      return `${previous}${next}`;
+    }
+
+    function handleToolCallEvent(payload) {
+      const calls = extractToolCallsFromPayload(payload);
+      if (!calls.length) return false;
+
+      calls.forEach((toolCall, index) => {
+        const key = activityKeyForToolCall(toolCall, index);
+        const normalized = normalizeToolCall(toolCall);
+        const existing = activeToolActivities.get(key)?.activity || {};
+        const details = appendToolArguments(existing.details || "", normalized.argumentsText);
+        upsertToolActivity(key, {
+          agentName: agentNameFromPayload(payload),
+          kind: "tool",
+          title: `Calling ${normalized.name}`,
+          badge: "tool call",
+          summary: details ? `Preparing parameters: ${compactText(details, 160)}` : "Agent is preparing a tool call.",
+          chips: [`tool=${normalized.name}`, `id=${key}`],
+          details,
+          details_label: "Tool arguments",
+        });
+      });
+      return true;
+    }
+
+    function handleNativeHermesToolEvent(payload) {
+      const eventType = payloadEventName(payload);
+      if (!["tool.start", "tool.complete", "tool.started", "tool.completed", "tool.failed"].includes(eventType)) return false;
+
+      const toolName = payload?.name || payload?.tool_name || "tool";
+      const key = payload?.tool_id || payload?.toolCallId || payload?.tool_call_id || payload?.call_id || `${toolName}-${genericEventCount}`;
+      const done = eventType === "tool.complete" || eventType === "tool.completed" || eventType === "tool.failed";
+      const failed = eventType === "tool.failed";
+      const existing = activeToolActivities.get(key)?.activity || {};
+      const mergedDetails = {
+        ...(typeof existing.details === "object" && existing.details !== null ? existing.details : {}),
+        latest_event: payload,
+      };
+      if (!done) {
+        mergedDetails.arguments = payload?.args ?? payload;
+      }
+      if (done && (payload?.result !== undefined || payload?.result_text !== undefined)) {
+        mergedDetails.result = payload.result ?? payload.result_text;
+      }
+      upsertToolActivity(key, {
+        agentName: agentNameFromPayload(payload),
+        kind: failed ? "error" : done ? "result" : "tool",
+        title: toolName,
+        badge: failed ? "failed" : done ? "completed" : "running",
+        summary: compactText(payload?.summary || payload?.context || payload?.preview || mergedDetails.result || mergedDetails.arguments || `${toolName} ${done ? "completed" : "started"}.`, 220),
+        chips: [
+          `tool=${toolName}`,
+          payload?.duration_s ? `duration=${Number(payload.duration_s).toFixed(2)}s` : null,
+        ].filter(Boolean),
+        details: mergedDetails,
+        details_label: "Tool details",
+      });
+      return true;
+    }
+
+    function handleRunCompletedEvent(payload) {
+      const eventType = payloadEventName(payload);
+      if (eventType !== "run.completed" || !Array.isArray(payload?.messages)) return false;
+      payload.messages.forEach((message, index) => {
+        if (!message || typeof message !== "object") return;
+        if (Array.isArray(message.tool_calls)) {
+          message.tool_calls.forEach((toolCall, toolIndex) => {
+            const fn = toolCall.function || {};
+            const toolName = fn.name || toolCall.name || "tool";
+            const args = maybeParseJson(fn.arguments || toolCall.arguments || {});
+            const key = toolCall.id || toolCall.call_id || `${toolName}-${toolIndex}`;
+            if (!activeToolActivities.has(key)) return;
+            const existing = activeToolActivities.get(key)?.activity || {};
+            const mergedDetails = {
+              ...(typeof existing.details === "object" && existing.details !== null ? existing.details : {}),
+              arguments: args,
+              tool_call: toolCall,
+            };
+            upsertToolActivity(key, {
+              agentName: agentNameFromPayload(payload),
+              kind: "tool",
+              title: toolName,
+              badge: "arguments",
+              summary: compactText(args || "Tool called.", 220),
+              chips: [
+                toolCall.id ? `id=${toolCall.id}` : null,
+                toolCall.call_id ? `call=${toolCall.call_id}` : null,
+              ].filter(Boolean),
+              details: mergedDetails,
+              details_label: "Tool details",
+            });
+          });
+        }
+        const role = message.role || message.type;
+        const toolName = message.name || message.tool_name || message.tool_call_id || "tool";
+        const content = message.content || message.output || message.result;
+        if (role !== "tool" && message.type !== "function_call_output") return;
+        const key = message.tool_call_id || message.call_id || `${toolName}-${index}`;
+        if (!activeToolActivities.has(key)) return;
+        const existing = activeToolActivities.get(key)?.activity || {};
+        const mergedDetails = {
+          ...(typeof existing.details === "object" && existing.details !== null ? existing.details : {}),
+          result: maybeParseJson(content),
+          tool_message: message,
+        };
+        upsertToolActivity(key, {
+          agentName: agentNameFromPayload(payload),
+          kind: "result",
+          title: toolName,
+          badge: "output",
+          summary: compactText(content || "Tool returned output.", 220),
+          chips: [message.tool_call_id ? `id=${message.tool_call_id}` : null].filter(Boolean),
+          details: mergedDetails,
+          details_label: "Tool details",
+        });
+      });
+      return true;
+    }
+
+    function handleLifecycleEvent(payload) {
+      const eventType = payloadEventName(payload);
+      return [
+        "message.started",
+        "assistant.completed",
+        "run.started",
+        "message.completed",
+      ].includes(eventType);
+    }
+
+    function handleReasoningEvent(payload) {
+      const eventType = payloadEventName(payload);
+      if (eventType !== "reasoning.available") return false;
+      const text = payload?.text || payload?.preview || payload?.message || payload?.summary || payload?.delta || "";
+      insertActivityMessage({
+        agentName: agentNameFromPayload(payload),
+        kind: "thinking",
+        title: "Agent thinking",
+        badge: "thinking",
+        summary: text ? compactText(text, 240) : "The agent is reasoning about the next step.",
+        details: text || payload,
+        details_label: "Reasoning",
+      });
+      return true;
+    }
+
+    function subagentKey(payload) {
+      return payload?.child_session_id
+        || payload?.subagent_id
+        || payload?.parent_id
+        || payload?.id
+        || `subagent-${genericEventCount}`;
+    }
+
+    function handleSubagentEvent(payload) {
+      const eventType = payloadEventName(payload);
+      if (!eventType.startsWith("subagent.")) return false;
+
+      const key = subagentKey(payload);
+      const goal = payload?.goal || payload?.summary || payload?.text || payload?.tool_preview || "";
+      const toolName = payload?.tool_name || payload?.tool || payload?.name || "";
+      const status = payload?.status || "";
+      const complete = eventType === "subagent.complete" || /complete|completed|done|success/.test(String(status));
+      const failed = /fail|error/.test(eventType) || /fail|error/.test(String(status));
+      const kind = failed ? "error" : complete ? "result" : "subagent";
+      const title = complete
+        ? "Subagent completed"
+        : eventType === "subagent.tool"
+          ? `Subagent using ${toolName || "tool"}`
+          : eventType === "subagent.thinking"
+            ? "Subagent thinking"
+            : "Subagent running";
+      const summary = goal
+        || (toolName ? `Running tool ${toolName}` : "")
+        || payload?.status
+        || eventType;
+      const chips = [
+        payload?.child_session_id ? `child=${payload.child_session_id}` : null,
+        payload?.subagent_id ? `subagent=${payload.subagent_id}` : null,
+        payload?.model ? `model=${payload.model}` : null,
+        payload?.toolsets ? `toolsets=${[].concat(payload.toolsets).join(",")}` : null,
+        toolName ? `tool=${toolName}` : null,
+        status ? `status=${status}` : null,
+      ].filter(Boolean);
+
+      upsertToolActivity(key, {
+        agentName: agentNameFromPayload(payload, payload?.worker_name || payload?.subagent_id || payload?.child_session_id || "Subagent"),
+        kind,
+        title,
+        badge: eventType,
+        summary: compactText(summary || "Subagent activity updated.", 240),
+        chips,
+        details: payload,
+        details_label: "Subagent event",
+      });
+      return true;
+    }
+
+    function handleLooseToolEvent(payload) {
+      const toolEvent = normalizeLooseToolEvent(payload);
+      if (!toolEvent) return false;
+
+      const summary = toolEvent.details === undefined
+        ? `${toolEvent.name} ${toolEvent.kind === "tool" ? "started." : "updated."}`
+        : compactText(toolEvent.details, 220);
+      upsertToolActivity(toolEvent.key, {
+        agentName: agentNameFromPayload(payload),
+        kind: toolEvent.kind,
+        title: toolEvent.name,
+        badge: toolEvent.kind === "result" ? "completed" : toolEvent.kind === "error" ? "failed" : "running",
+        summary,
+        chips: [`tool=${toolEvent.name}`, `event=${toolEvent.eventType || "tool"}`],
+        details: toolEvent.details,
+        details_label: toolEvent.detailsLabel,
+      });
+      return true;
+    }
+
+    function handleResponseFunctionEvent(payload) {
+      const eventType = payloadEventName(payload);
+      const item = payload?.item || payload?.output_item || payload;
+      const isFunctionItem = item?.type === "function_call" || eventType.includes("function_call");
+      if (!isFunctionItem) return false;
+
+      const key = item?.call_id || payload?.call_id || item?.id || "function-call";
+      const name = item?.name || payload?.name || "function";
+      const argumentDelta = payload?.delta || payload?.arguments_delta || "";
+      const argumentDone = item?.arguments || payload?.arguments || payload?.arguments_text || "";
+      const existing = activeToolActivities.get(key)?.activity || {};
+      const details = argumentDone || appendToolArguments(existing.details || "", typeof argumentDelta === "string" ? argumentDelta : "");
+      const done = eventType.includes("done") || Boolean(argumentDone);
+      upsertToolActivity(key, {
+        agentName: agentNameFromPayload(payload),
+        kind: done ? "result" : "tool",
+        title: done ? `Prepared ${name}` : `Calling ${name}`,
+        badge: done ? "tool ready" : "tool call",
+        summary: details ? `${done ? "Final" : "Streaming"} parameters: ${compactText(details, 160)}` : "Agent is preparing a function call.",
+        chips: [`tool=${name}`, `id=${key}`],
+        details,
+        details_label: "Tool arguments",
+      });
+      return true;
+    }
+
+    function handleToolResultEvent(payload) {
+      const eventType = payloadEventName(payload);
+      const role = payload?.role || payload?.message?.role;
+      const looksLikeResult = role === "tool"
+        || eventType.includes("tool_result")
+        || eventType.includes("tool.output")
+        || eventType.includes("function_call_output")
+        || payload?.tool_result
+        || payload?.result;
+      if (!looksLikeResult) return false;
+
+      const result = payload?.tool_result || payload?.result || payload?.output || payload?.content || payload?.message?.content || payload;
+      const toolName = payload?.tool_name || payload?.name || payload?.message?.name || "tool";
+      const callId = payload?.tool_call_id || payload?.call_id || payload?.id;
+      insertActivityMessage({
+        agentName: agentNameFromPayload(payload),
+        kind: "result",
+        title: `${toolName} returned`,
+        badge: "tool result",
+        summary: compactText(result, 220) || "Tool returned a result.",
+        chips: [toolName !== "tool" ? `tool=${toolName}` : null, callId ? `id=${callId}` : null].filter(Boolean),
+        details: result,
+        details_label: "Tool result",
+      });
+      return true;
+    }
+
+    function shouldShowGenericEvent(payload) {
+      const eventType = payloadEventName(payload);
+      const choices = payload?.choices;
+      if (Array.isArray(choices) && choices.length) {
+        const delta = choices[0]?.delta;
+        if (delta && typeof delta === "object") {
+          const keys = Object.keys(delta);
+          if (keys.length === 0 || (keys.length === 1 && keys[0] === "role")) {
+            return false;
+          }
+        }
+      }
+      if (!eventType) return genericEventCount < 3;
+      if (/delta|chunk|token/i.test(eventType)) return false;
+      return /created|queued|started|in_progress|completed|failed|requires_action|tool|function|run|step|message/i.test(eventType);
+    }
+
+    function handleAgentEvent(payload) {
+      if (!payload || typeof payload !== "object") return;
+      if (handleReasoningEvent(payload)) return;
+      if (handleSubagentEvent(payload)) return;
+      if (handleNativeHermesToolEvent(payload)) return;
+      if (handleRunCompletedEvent(payload)) return;
+      if (handleLifecycleEvent(payload)) return;
+      if (handleToolCallEvent(payload)) return;
+      if (handleResponseFunctionEvent(payload)) return;
+      if (handleToolResultEvent(payload)) return;
+      if (handleLooseToolEvent(payload)) return;
+      if (!shouldShowGenericEvent(payload)) return;
+
+      genericEventCount += 1;
+      const eventType = payloadEventName(payload) || "event";
+      const kind = /fail|error/i.test(eventType) ? "error" : "status";
+      insertActivityMessage({
+        agentName: agentNameFromPayload(payload),
+        kind,
+        title: "Agent event",
+        badge: eventType,
+        summary: compactText(payload.message || payload.status || payload.id || eventType, 180),
+        chips: [payload.status ? `status=${payload.status}` : null, payload.id ? `id=${payload.id}` : null].filter(Boolean),
+        details: payload,
+        details_label: "Raw event",
+      });
+    }
+
+    function buildRequestMessages() {
+      const chatMessages = messages
+        .filter((message) => message.role === "user" || message.role === "assistant")
+        .filter((message) => message.content !== "Thinking...")
+        .map((message) => ({ role: message.role, content: message.content }));
+      return [
+        { role: "system", content: CONFIRMATION_INSTRUCTION },
+        ...chatMessages,
+      ];
+    }
+
+    function savePendingRequest(content) {
+      localStorage.setItem(PENDING_REQUEST_KEY, JSON.stringify({
+        content,
+        started_at: new Date().toISOString(),
+      }));
+    }
+
+    function clearPendingRequest() {
+      localStorage.removeItem(PENDING_REQUEST_KEY);
+    }
+
+    function restorePendingRequest() {
+      const rawPending = localStorage.getItem(PENDING_REQUEST_KEY);
+      if (!rawPending) return;
+      try {
+        const pending = JSON.parse(rawPending);
+        if (typeof pending.content === "string" && pending.content.trim()) {
+          const pendingDisplay = pending.content.startsWith("VAF_CONFIRM_EXECUTION")
+            ? "确认执行"
+            : pending.content.startsWith("VAF_CANCEL_EXECUTION")
+              ? "取消执行"
+              : pending.content;
+          messages.push({
+            role: "assistant",
+            content: `Previous Agent request was interrupted by a page refresh or navigation.\n\nYou can resend it if needed:\n\n> ${pendingDisplay}`,
+          });
+          saveMessages();
+          renderMessages();
+        }
+      } catch {
+        // Ignore invalid pending request data.
+      } finally {
+        clearPendingRequest();
+      }
+    }
+
+    function parseSseChunk(buffer, onEvent) {
+      const events = buffer.split("\n\n");
+      const rest = events.pop() || "";
+      events.forEach((eventText) => {
+        const dataLines = eventText
+          .split("\n")
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart());
+        if (!dataLines.length) return;
+        const data = dataLines.join("\n");
+        if (data === "[DONE]") {
+          onEvent({ type: "done" });
+          return;
+        }
+        try {
+          onEvent(JSON.parse(data));
+        } catch {
+          onEvent({ type: "raw", content: data });
+        }
+      });
+      return rest;
+    }
+
+    async function readStreamingResponse(response, onEvent) {
+      if (!response.body) throw new Error("Streaming is not supported by this browser");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        buffer = parseSseChunk(buffer, onEvent);
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) parseSseChunk(`${buffer}\n\n`, onEvent);
+    }
+
+    function resolveStreamingDrain() {
+      const resolvers = streamingDrainResolvers;
+      streamingDrainResolvers = [];
+      resolvers.forEach((resolve) => resolve());
+    }
+
+    function updateStreamingAssistantMessage(content) {
+      const shouldFollow = isNearBottom();
+      const lastMessage = messages[messages.length - 1];
+      if (lastMessage?.role === "assistant" && lastMessage.streaming) {
+        lastMessage.content = content;
+        lastMessage.agentName = lastMessage.agentName || "Hermes";
+      } else {
+        messages.push({
+          role: "assistant",
+          content,
+          streaming: true,
+          agentName: "Hermes",
+        });
+      }
+      renderMessages();
+      if (shouldFollow) requestAnimationFrame(scrollToBottom);
+    }
+
+    function resetStreamingRenderer() {
+      if (streamingRenderTimer) window.clearInterval(streamingRenderTimer);
+      streamingRenderTimer = null;
+      streamingRenderQueue = "";
+      streamingRenderedContent = "";
+      resolveStreamingDrain();
+    }
+
+    function queueStreamingDelta(delta) {
+      if (!delta) return;
+      streamingRenderQueue += delta;
+      if (streamingRenderTimer) return;
+
+      streamingRenderTimer = window.setInterval(() => {
+        if (!streamingRenderQueue) {
+          window.clearInterval(streamingRenderTimer);
+          streamingRenderTimer = null;
+          resolveStreamingDrain();
+          return;
+        }
+
+        const chunkSize = streamingRenderQueue.length > 80 ? 4 : 2;
+        const nextChunk = streamingRenderQueue.slice(0, chunkSize);
+        streamingRenderQueue = streamingRenderQueue.slice(chunkSize);
+        streamingRenderedContent += nextChunk;
+        updateStreamingAssistantMessage(streamingRenderedContent);
+      }, 20);
+    }
+
+    function waitForStreamingDrain() {
+      if (!streamingRenderTimer && !streamingRenderQueue) return Promise.resolve();
+      return new Promise((resolve) => streamingDrainResolvers.push(resolve));
+    }
+
+    async function finishStreamingAssistantMessage() {
+      await waitForStreamingDrain();
+      const lastMessage = messages[messages.length - 1];
+      if (lastMessage?.role === "assistant" && lastMessage.streaming) {
+        lastMessage.streaming = false;
+        if (!lastMessage.content.trim()) {
+          lastMessage.content = "(No text returned)";
+        }
+        renderMessages();
+      }
+    }
+
+    async function sendMessage(content, displayContent = null) {
+      const text = content.trim();
+      if (!text) return;
+
+      messages.push({ role: "user", content: text, displayContent });
+      inputEl.value = "";
+      saveMessages();
+      renderMessages();
+      requestAnimationFrame(scrollToBottom);
+
+      sendEl.disabled = true;
+      messages.push({ role: "assistant", content: "Thinking..." });
+      renderMessages();
+      savePendingRequest(text);
+      activeToolActivities = new Map();
+      genericEventCount = 0;
+
+      try {
+        const response = await fetch("/api/chat/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            messages: buildRequestMessages(),
+          }),
+        });
+        if (!response.ok) {
+          const payload = await response.json();
+          throw new Error(payload.error?.message || payload.error || payload.message || "Hermes request failed");
+        }
+
+        resetStreamingRenderer();
+        messages[messages.length - 1] = {
+          role: "assistant",
+          content: "",
+          streaming: true,
+          agentName: "Hermes",
+        };
+        renderMessages();
+        await readStreamingResponse(response, (event) => {
+          if (event.type === "delta" || event.type === "raw") {
+            queueStreamingDelta(event.content || "");
+            return;
+          }
+          if (event.type === "event") {
+            handleAgentEvent(event.payload);
+            requestAnimationFrame(scrollToBottom);
+            return;
+          }
+          if (event.type === "error") {
+            throw new Error(typeof event.message === "string" ? event.message : JSON.stringify(event.message));
+          }
+        });
+        await finishStreamingAssistantMessage();
+        clearPendingRequest();
+      } catch (error) {
+        resetStreamingRenderer();
+        if (
+          messages[messages.length - 1]?.content === "Thinking..." ||
+          messages[messages.length - 1]?.content === ""
+        ) {
+          messages.pop();
+        }
+        messages.push({ role: "error", content: error.message || String(error), agentName: "System" });
+        insertActivityMessage({
+          kind: "error",
+          title: "Agent failed",
+          badge: "error",
+          summary: error.message || String(error),
+        });
+        if (!pageIsUnloading) clearPendingRequest();
+      } finally {
+        sendEl.disabled = false;
+        saveMessages();
+        renderMessages();
+      }
+    }
+
+    function sendConfirmationDecision(id, approved) {
+      const confirmation = confirmationRequests.get(id);
+      if (!confirmation) {
+        showToast("Confirmation request expired");
+        return;
+      }
+      const toolName = confirmation.tool_name || confirmation.tool || "tool";
+      const summary = confirmationSummary(confirmation);
+      const parameters = confirmation.parameters || {};
+      const payload = approved
+        ? [
+            "VAF_CONFIRM_EXECUTION",
+            `Tool: ${toolName}`,
+            "",
+            "The user clicked Confirm & Run in the VAF chat UI.",
+            "Use the following complete confirmed parameters and call the tool now.",
+            "",
+            "Confirmation summary:",
+            summary,
+            "",
+            "Confirmed parameters JSON:",
+            JSON.stringify(parameters, null, 2),
+            "",
+            "When calling the tool, include confirmed=true and confirmation_summary exactly matching the summary above.",
+          ].join("\n")
+        : [
+            "VAF_CANCEL_EXECUTION",
+            `Tool: ${toolName}`,
+            "",
+            "The user clicked Cancel in the VAF chat UI. Do not call the tool.",
+            "",
+            "Cancelled confirmation summary:",
+            summary,
+          ].join("\n");
+      sendMessage(payload, approved ? "确认执行" : "取消执行");
+    }
+
+    document.getElementById("compose").addEventListener("submit", (event) => {
+      event.preventDefault();
+      sendMessage(inputEl.value);
+    });
+
+    inputEl.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendMessage(inputEl.value);
+      }
+    });
+
+    document.getElementById("clear").addEventListener("click", () => {
+      messages = [];
+      clearPendingRequest();
+      saveMessages();
+      renderMessages();
+      showToast("Chat cleared");
+    });
+
+    messagesEl.addEventListener("click", (event) => {
+      const confirmButton = event.target.closest("[data-confirm-run]");
+      if (confirmButton) {
+        sendConfirmationDecision(confirmButton.dataset.confirmRun, true);
+        return;
+      }
+      const cancelButton = event.target.closest("[data-confirm-cancel]");
+      if (cancelButton) {
+        sendConfirmationDecision(cancelButton.dataset.confirmCancel, false);
+      }
+    });
+
+    document.querySelectorAll("[data-prompt]").forEach((button) => {
+      button.addEventListener("click", () => {
+        inputEl.value = button.dataset.prompt;
+        sendMessage(inputEl.value);
+      });
+    });
+
+    themeButton.addEventListener("click", toggleTheme);
+    messagesEl.addEventListener("scroll", updateScrollButton);
+    scrollBottomButton.addEventListener("click", scrollToBottom);
+    window.addEventListener("pagehide", () => {
+      pageIsUnloading = true;
+    });
+
+    applyTheme(localStorage.getItem(THEME_KEY) || "light");
+    renderMessages();
+    restorePendingRequest();
+    requestAnimationFrame(scrollToBottom);
+    loadStatus();
+  </script>
+</body>
+</html>

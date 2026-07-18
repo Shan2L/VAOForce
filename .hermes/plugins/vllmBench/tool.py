@@ -1,0 +1,348 @@
+from dataclasses import dataclass
+import json
+import multiprocessing
+import os
+import shlex
+import socket
+import time
+import uuid
+
+from vaf_common.docker_runtime import container_exec_async, container_pid_status
+
+EXAMPLE_JSON_PATH = (
+    f"{os.path.dirname(os.path.dirname(__file__))}/example_vllm-config.json"
+)
+
+
+def get_default_params(key: str):
+    with open(EXAMPLE_JSON_PATH, "r", encoding="utf-8") as f:
+        config = json.load(f)
+    return config.get(key, {})
+
+
+def get_vllm_bench_example_config(params, **kwargs):
+    del params, kwargs
+    with open(EXAMPLE_JSON_PATH, "r", encoding="utf-8") as f:
+        config = json.load(f)
+    return json.dumps(
+        {
+            "success": True,
+            "config": config,
+            "instructions": (
+                "Use serve_cfg and bench_cfg as JSON objects whose keys are vLLM CLI flags "
+                "such as '--host', '--trust-remote-code', '-tp'. Use null for boolean flags. "
+                "Numeric values must be JSON numbers (int or float), not strings; "
+                "for example use {'--max-model-len': 32768, '--gpu-memory-utilization': 0.9}, "
+                "not {'--max-model-len': '32768', '--gpu-memory-utilization': '0.9'}. "
+                "Show the final merged parameters to the user before calling bench_serve_vllm."
+            ),
+        }
+    )
+
+
+def validate_cfg(name: str, cfg) -> str | None:
+    if cfg is None:
+        return None
+    if not isinstance(cfg, dict):
+        return f"{name} must be an object mapping CLI flags to values."
+    invalid_keys = [
+        key for key in cfg if not isinstance(key, str) or not key.startswith("-")
+    ]
+    if invalid_keys:
+        return f"{name} keys must be CLI flags starting with '-' or '--'. Invalid keys: {invalid_keys}"
+    return None
+
+
+def build_args(params: dict) -> str:
+    args = []
+    for key, value in (params or {}).items():
+        if value is None:
+            args.append(str(key))
+        else:
+            args.append(f"{key}={shlex.quote(str(value))}")
+    return " ".join(args)
+
+
+def wait_port_ready(port: int, timeout: int = 1800) -> bool:
+    start_time = time.time()
+    while time.time() - start_time < timeout:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.connect(("localhost", int(port)))
+            return True
+        except OSError:
+            time.sleep(1)
+    return False
+
+
+def workflow_dir() -> str:
+    vaf_home = os.getenv("VAF_HOME") or os.path.join(os.environ["HOME"], ".vaf")
+    path = os.path.join(vaf_home, "logs", "vllmBench_workflows")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def write_status(path: str, payload: dict):
+    tmp_path = f"{path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+    os.replace(tmp_path, path)
+
+
+@dataclass
+class BenchServeParams:
+    workflow_id: str
+    status_file: str
+    full_model_path: str
+    serve_port: int
+    serve_args: str
+    bench_args: str
+    container_name: str
+    serve_log_file: str
+    bench_log_file: str
+    ready_timeout: int = 1800
+
+
+def run_bench_serve(params: BenchServeParams):
+    serve_cmd = f"vllm serve --model {shlex.quote(params.full_model_path)} --port {params.serve_port} {params.serve_args}"
+    bench_cmd = f"vllm bench serve --model {shlex.quote(params.full_model_path)} --port {params.serve_port} {params.bench_args}"
+
+    status = {
+        "success": True,
+        "workflow_id": params.workflow_id,
+        "stage": "starting_serve",
+        "container_name": params.container_name,
+        "serve_port": params.serve_port,
+        "serve_cmd": serve_cmd,
+        "bench_cmd": bench_cmd,
+        "serve_log_file": params.serve_log_file,
+        "bench_log_file": params.bench_log_file,
+        "updated_at": time.time(),
+    }
+    write_status(params.status_file, status)
+
+    try:
+        serve_pid = container_exec_async(
+            params.container_name, serve_cmd, params.serve_log_file
+        )
+        status.update(
+            {
+                "stage": "waiting_serve_ready",
+                "serve_pid": serve_pid,
+                "updated_at": time.time(),
+            }
+        )
+        write_status(params.status_file, status)
+
+        ready = wait_port_ready(params.serve_port, timeout=params.ready_timeout)
+        status.update({"serve_ready": ready, "updated_at": time.time()})
+        if not ready:
+            status.update({"success": False, "stage": "serve_ready_timeout"})
+            write_status(params.status_file, status)
+            return
+
+        status.update({"stage": "starting_bench", "updated_at": time.time()})
+        write_status(params.status_file, status)
+        bench_pid = container_exec_async(
+            params.container_name, bench_cmd, params.bench_log_file
+        )
+        status.update(
+            {
+                "stage": "bench_running",
+                "bench_pid": bench_pid,
+                "updated_at": time.time(),
+            }
+        )
+        write_status(params.status_file, status)
+
+        while True:
+            bench_status = container_pid_status(
+                params.container_name, bench_pid, params.bench_log_file, 80
+            )
+            status.update({"bench_status": bench_status, "updated_at": time.time()})
+            if bench_status["completed"]:
+                status.update({"stage": "completed"})
+                write_status(params.status_file, status)
+                return
+            write_status(params.status_file, status)
+            time.sleep(5)
+    except Exception as exc:
+        status.update(
+            {
+                "success": False,
+                "stage": "failed",
+                "error": str(exc),
+                "updated_at": time.time(),
+            }
+        )
+        write_status(params.status_file, status)
+
+
+def validate_confirmation(params: dict) -> str | None:
+    if params.get("confirmed") is not True:
+        return json.dumps(
+            {
+                "success": False,
+                "error": (
+                    "Refusing to run vLLM before explicit user confirmation. "
+                    "Ask the user to confirm the complete parameter summary first."
+                ),
+            }
+        )
+    if not params.get("confirmation_summary"):
+        return json.dumps(
+            {
+                "success": False,
+                "error": "Missing confirmation_summary for the confirmed parameters.",
+            }
+        )
+    return None
+
+
+def bench_serve_vllm_tool(params, **kwargs):
+    del kwargs
+    validation_error = validate_confirmation(params)
+    if validation_error:
+        return validation_error
+
+    try:
+        model_name = params["model_name"]
+        model_path = params["model_path"]
+        serve_port = int(params["serve_port"])
+        container_name = params["container_name"]
+        log_dir = params["log_dir"]
+    except KeyError as exc:
+        return json.dumps(
+            {"success": False, "error": f"Missing required parameter: {exc.args[0]}"}
+        )
+
+    full_model_path = os.path.join(model_path, model_name)
+    serve_cfg = params.get("serve_cfg", get_default_params("serve_cfg"))
+    bench_cfg = params.get("bench_cfg", get_default_params("bench_cfg"))
+    cfg_error = validate_cfg("serve_cfg", serve_cfg) or validate_cfg(
+        "bench_cfg", bench_cfg
+    )
+    if cfg_error:
+        return json.dumps({"success": False, "error": cfg_error})
+    serve_args = build_args(serve_cfg)
+    bench_args = build_args(bench_cfg)
+    serve_log_file = os.path.join(log_dir, "VAF_serve.log")
+    bench_log_file = os.path.join(log_dir, "VAF_bench.log")
+
+    workflow_id = f"vllmbench-{uuid.uuid4().hex[:12]}"
+    status_file = os.path.join(workflow_dir(), f"{workflow_id}.status.json")
+    workflow_params = BenchServeParams(
+        workflow_id=workflow_id,
+        status_file=status_file,
+        full_model_path=full_model_path,
+        serve_port=serve_port,
+        serve_args=serve_args,
+        bench_args=bench_args,
+        container_name=container_name,
+        serve_log_file=serve_log_file,
+        bench_log_file=bench_log_file,
+        ready_timeout=int(params.get("ready_timeout") or 1800),
+    )
+    process = multiprocessing.Process(target=run_bench_serve, args=(workflow_params,))
+    process.start()
+
+    return json.dumps(
+        {
+            "success": True,
+            "message": "vLLM serve+benchmark workflow started in a separate process.",
+            "workflow_id": workflow_id,
+            "workflow_pid": process.pid,
+            "status_file": status_file,
+            "container_name": container_name,
+            "serve_port": serve_port,
+            "serve_log_file": serve_log_file,
+            "bench_log_file": bench_log_file,
+        }
+    )
+
+
+def poll_vllm_job(params, **kwargs):
+    del kwargs
+    if params.get("status_file"):
+        try:
+            with open(params["status_file"], "r", encoding="utf-8") as f:
+                return json.dumps({"success": True, "workflow_status": json.load(f)})
+        except OSError as exc:
+            return json.dumps({"success": False, "error": str(exc)})
+
+    try:
+        container_name = params["container_name"]
+        pid = params["pid"]
+    except KeyError as exc:
+        return json.dumps(
+            {"success": False, "error": f"Missing required parameter: {exc.args[0]}"}
+        )
+
+    try:
+        status = container_pid_status(
+            container_name=container_name,
+            pid=pid,
+            log_file=params.get("log_file"),
+            tail_lines=params.get("tail_lines") or 40,
+        )
+        return json.dumps({"success": True, **status})
+    except RuntimeError as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+
+
+def get_result_from_bench_log(log_file: str) -> str:
+    with open(log_file, "r", encoding="utf-8") as f:
+        data = f.read()
+
+    in_result_block = False
+    current_section = "Summary"
+    rows = []
+    for raw_line in data.splitlines():
+        line = raw_line.strip()
+        if line == "============ Serving Benchmark Result ============":
+            in_result_block = True
+            continue
+        if not in_result_block:
+            continue
+        if line.startswith("==="):
+            break
+        if not line:
+            continue
+        if line.startswith("-") and line.endswith("-"):
+            current_section = line.strip("-").strip()
+            continue
+        if ":" not in line:
+            continue
+        metric, value = line.split(":", 1)
+        metric = metric.strip()
+        value = value.strip()
+        if metric and value:
+            rows.append((current_section, metric, value))
+
+    if not rows:
+        return "| Section | Metric | Value |\n|---|---|---|\n"
+
+    table = ["| Section | Metric | Value |", "|---|---|---|"]
+    previous_section = None
+    for section, metric, value in rows:
+        display_section = "" if section == previous_section else section
+        table.append(f"| {display_section} | {metric} | {value} |")
+        previous_section = section
+    return "\n".join(table)
+
+
+def convert_bench_log_to_markdown_table(params, **kwargs):
+    del kwargs
+    try:
+        log_file = params["log_file"]
+    except KeyError:
+        return json.dumps(
+            {"success": False, "error": "Missing required parameter: log_file"}
+        )
+    try:
+        markdown_table = get_result_from_bench_log(log_file)
+    except OSError as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+    return json.dumps(
+        {"success": True, "log_file": log_file, "markdown_table": markdown_table}
+    )

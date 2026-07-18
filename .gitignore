@@ -1,0 +1,63 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyre/
+.coverage
+coverage.xml
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+.env/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*credentials*
+*token*
+*secret*
+
+# Logs and runtime state
+*.log
+logs/
+.vaf/
+/vaf_*/
+*.pid
+*.sock
+
+# Local proxy/runtime outputs
+.runtime/
+proxy_runtime/
+litellm-config.json
+vaf_proxy_gpt55_runtime_callback.py
+
+# Editor/OS files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Generated reports/assets
+report_assets/
+*.png
+*.svg
+*.pdf
+
+# Project-local temporary dirs
+tmp/
+temp/
+None/
