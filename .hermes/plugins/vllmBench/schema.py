@@ -1,8 +1,8 @@
-GET_VLLM_BENCH_EXAMPLE_CONFIG_SCHEMA = {
-    "name": "get_vllm_bench_example_config",
+GET_BENCH_SERVE_EXAMPLE_CONFIG_SCHEMA = {
+    "name": "get_bench_serve_example_config",
     "description": (
-        "Return the example vLLM benchmark config showing the expected model_cfg, "
-        "serve_cfg, profiler_cfg, and bench_cfg JSON object format. Call this before "
+        "Return the example config for the bench_serve_vllm workflow, showing the "
+        "expected serve_cfg and bench_cfg JSON object format. Call this before "
         "bench_serve_vllm if the user has not provided exact cfg objects. Numeric "
         "values in cfg objects should be JSON numbers, not strings."
     ),
@@ -19,7 +19,7 @@ BENCH_SERVE_VLLM_SCHEMA = {
         "progress to status_file. For serve_cfg and bench_cfg, use JSON objects "
         "whose keys are CLI flags like '--host', '--trust-remote-code', '-tp'. "
         "Use null for boolean flags. Numeric values must be JSON numbers (int or float), "
-        "not strings. If unsure, call get_vllm_bench_example_config first."
+        "not strings. If unsure, call get_bench_serve_example_config first."
     ),
     "parameters": {
         "type": "object",

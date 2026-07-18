@@ -8,26 +8,17 @@ import time
 import uuid
 
 from vaf_common.docker_runtime import container_exec_async, container_pid_status
-
-EXAMPLE_JSON_PATH = (
-    f"{os.path.dirname(os.path.dirname(__file__))}/example_vllm-config.json"
-)
-
-
-def get_default_params(key: str):
-    with open(EXAMPLE_JSON_PATH, "r", encoding="utf-8") as f:
-        config = json.load(f)
-    return config.get(key, {})
+from vllmBench.example_config import (
+    BENCH_SERVE_DEFAULT_CONFIG,
+)  # pyright: ignore[reportMissingImports]
 
 
-def get_vllm_bench_example_config(params, **kwargs):
+def get_bench_serve_example_config(params, **kwargs):
     del params, kwargs
-    with open(EXAMPLE_JSON_PATH, "r", encoding="utf-8") as f:
-        config = json.load(f)
     return json.dumps(
         {
             "success": True,
-            "config": config,
+            "config": BENCH_SERVE_DEFAULT_CONFIG,
             "instructions": (
                 "Use serve_cfg and bench_cfg as JSON objects whose keys are vLLM CLI flags "
                 "such as '--host', '--trust-remote-code', '-tp'. Use null for boolean flags. "
@@ -217,8 +208,8 @@ def bench_serve_vllm_tool(params, **kwargs):
         )
 
     full_model_path = os.path.join(model_path, model_name)
-    serve_cfg = params.get("serve_cfg", get_default_params("serve_cfg"))
-    bench_cfg = params.get("bench_cfg", get_default_params("bench_cfg"))
+    serve_cfg = params.get("serve_cfg", BENCH_SERVE_DEFAULT_CONFIG.get("serve_cfg"))
+    bench_cfg = params.get("bench_cfg", BENCH_SERVE_DEFAULT_CONFIG.get("bench_cfg"))
     cfg_error = validate_cfg("serve_cfg", serve_cfg) or validate_cfg(
         "bench_cfg", bench_cfg
     )

@@ -395,6 +395,19 @@
       letter-spacing: 0.005em;
     }
 
+    .message-meta {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.35;
+      opacity: 0.72;
+    }
+
+    .message-meta.warn {
+      color: var(--warn);
+      opacity: 0.95;
+    }
+
     .message-agent {
       margin: 0 0 5px 2px;
       color: var(--muted);
@@ -618,20 +631,29 @@
     }
 
     .message.assistant.streaming::after {
-      content: "";
-      display: inline-block;
-      width: 7px;
-      height: 1.2em;
-      margin-left: 3px;
-      vertical-align: -0.2em;
+      content: "🤖 机器人思考中...";
+      display: inline-flex;
+      align-items: center;
+      margin: 4px 0 0 6px;
+      border: 1px solid rgba(37, 99, 235, 0.16);
       border-radius: 999px;
-      background: var(--accent);
-      animation: cursor-blink 0.9s steps(2, start) infinite;
+      padding: 2px 8px;
+      color: var(--accent);
+      background: rgba(37, 99, 235, 0.07);
+      font-size: 12px;
+      font-weight: 800;
+      vertical-align: 0.08em;
+      animation: thinking-pulse 1.2s ease-in-out infinite;
     }
 
-    @keyframes cursor-blink {
+    @keyframes thinking-pulse {
+      0%, 100% {
+        opacity: 0.62;
+        transform: translateY(0);
+      }
       50% {
-        opacity: 0;
+        opacity: 1;
+        transform: translateY(-1px);
       }
     }
 
@@ -1072,6 +1094,12 @@
       box-shadow: 0 10px 24px rgba(180, 83, 9, 0.10);
     }
 
+    .confirmation-card.processed {
+      opacity: 0.58;
+      filter: grayscale(0.22);
+      cursor: not-allowed;
+    }
+
     .confirmation-title {
       display: flex;
       align-items: center;
@@ -1121,6 +1149,11 @@
     .confirmation-actions button {
       padding: 7px 11px;
       font-size: 12px;
+    }
+
+    .confirmation-card.processed .confirmation-actions button {
+      pointer-events: none;
+      cursor: not-allowed;
     }
 
     .confirmation-actions .confirm-run {
@@ -1259,6 +1292,9 @@
     const STORAGE_KEY = "vaf-agent-chat-history";
     const PENDING_REQUEST_KEY = "vaf-agent-pending-request";
     const THEME_KEY = "vaf-theme";
+    const CONFIRMATION_STATE_KEY = "vaf-confirmation-states";
+    const HERMES_SESSION_KEY = "vaf-hermes-session-id";
+    const TOOL_MIN_RUNNING_MS = 800;
     const CONFIRMATION_INSTRUCTION = `When an available tool requires explicit user confirmation before execution, do not call that tool immediately. First show the user the full final parameters and include exactly one fenced confirmation block using this format:
 
 \`\`\`vaf-confirmation
@@ -1276,6 +1312,7 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
 
     let messages = loadMessages();
     let confirmationRequests = new Map();
+    let confirmationStates = loadConfirmationStates();
     let streamingRenderTimer = null;
     let streamingRenderQueue = "";
     let streamingRenderedContent = "";
@@ -1283,6 +1320,50 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
     let pageIsUnloading = false;
     let activeToolActivities = new Map();
     let genericEventCount = 0;
+    let currentTurnStartedAt = null;
+    let currentTurnUsage = null;
+
+    function formatElapsed(ms) {
+      if (!Number.isFinite(ms)) return "";
+      if (ms < 1000) return `${Math.round(ms)}ms`;
+      return `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)}s`;
+    }
+
+    function contextTokensFromUsage(usage) {
+      return usage?.input_tokens ?? usage?.prompt_tokens ?? usage?.total_input_tokens ?? null;
+    }
+
+    function newHermesSessionId() {
+      if (window.crypto?.randomUUID) return `vaf-web-${window.crypto.randomUUID()}`;
+      return `vaf-web-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    }
+
+    function getHermesSessionId() {
+      let sessionId = localStorage.getItem(HERMES_SESSION_KEY);
+      if (!sessionId) {
+        sessionId = newHermesSessionId();
+        localStorage.setItem(HERMES_SESSION_KEY, sessionId);
+      }
+      return sessionId;
+    }
+
+    async function resetHermesSession() {
+      const sessionId = localStorage.getItem(HERMES_SESSION_KEY);
+      if (sessionId) {
+        try {
+          await fetch("/api/session/reset", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ session_id: sessionId }),
+          });
+        } catch {
+          // Best-effort cleanup; a new session id is enough to stop history reuse.
+        }
+      }
+      const nextSessionId = newHermesSessionId();
+      localStorage.setItem(HERMES_SESSION_KEY, nextSessionId);
+      return nextSessionId;
+    }
 
     function applyTheme(theme) {
       const normalizedTheme = theme === "dark" ? "dark" : "light";
@@ -1312,6 +1393,18 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
           content: "你好，我是 VAF Agent Chat。请先确认 VAF GPT55 proxy 和 Hermes gateway 正在运行，然后直接提问。",
         },
       ];
+    }
+
+    function loadConfirmationStates() {
+      try {
+        return JSON.parse(localStorage.getItem(CONFIRMATION_STATE_KEY) || "{}");
+      } catch {
+        return {};
+      }
+    }
+
+    function saveConfirmationStates() {
+      localStorage.setItem(CONFIRMATION_STATE_KEY, JSON.stringify(confirmationStates));
     }
 
     function normalizeStoredMessages(storedMessages) {
@@ -1594,6 +1687,9 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
       const title = confirmation.title || "Confirm Execution";
       const toolName = confirmation.tool_name || confirmation.tool || "tool";
       const summary = confirmationSummary(confirmation);
+      const state = confirmationStates[id];
+      const processed = Boolean(state);
+      const stateText = state === "approved" ? "Confirmed" : state === "cancelled" ? "Cancelled" : "";
       const details = JSON.stringify(
         {
           tool_name: toolName,
@@ -1604,16 +1700,16 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
         2,
       );
       return `
-        <section class="confirmation-card" data-confirm-card="${escapeHtml(id)}">
+        <section class="confirmation-card ${processed ? "processed" : ""}" data-confirm-card="${escapeHtml(id)}" title="${processed ? escapeHtml(`Already ${stateText.toLowerCase()}`) : ""}">
           <div class="confirmation-title">
             <span>${escapeHtml(title)}</span>
-            <span class="confirmation-tag">${escapeHtml(toolName)}</span>
+            <span class="confirmation-tag">${escapeHtml(stateText || toolName)}</span>
           </div>
           <p class="confirmation-summary">${renderInlineMarkdown(summary)}</p>
           <pre class="confirmation-details">${escapeHtml(details)}</pre>
           <div class="confirmation-actions">
-            <button class="confirm-cancel" type="button" data-confirm-cancel="${escapeHtml(id)}">Cancel</button>
-            <button class="confirm-run" type="button" data-confirm-run="${escapeHtml(id)}">Confirm & Run</button>
+            <button class="confirm-cancel" type="button" data-confirm-cancel="${escapeHtml(id)}" ${processed ? "disabled" : ""}>Cancel</button>
+            <button class="confirm-run" type="button" data-confirm-run="${escapeHtml(id)}" ${processed ? "disabled" : ""}>Confirm & Run</button>
           </div>
         </section>`;
     }
@@ -1640,6 +1736,43 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
       const normalized = text.replace(/\s+/g, " ").trim();
       if (normalized.length <= maxLength) return normalized;
       return `${normalized.slice(0, maxLength - 1)}…`;
+    }
+
+    function summarizeToolDetails(toolName, details, fallback = "") {
+      const parsed = maybeParseJson(details);
+      const data = (parsed && typeof parsed === "object") ? parsed : {};
+      const result = maybeParseJson(data.result);
+      const args = maybeParseJson(data.arguments);
+      const parts = [];
+
+      if (result && typeof result === "object") {
+        if (result.success === false) parts.push(`failed: ${result.error || "unknown error"}`);
+        if (result.success === true) parts.push("success");
+        if (result.workflow_status?.stage) parts.push(`stage: ${result.workflow_status.stage}`);
+        if (result.workflow_id || result.workflow_status?.workflow_id) parts.push(`workflow: ${result.workflow_id || result.workflow_status.workflow_id}`);
+        if (result.workflow_pid) parts.push(`workflow pid: ${result.workflow_pid}`);
+        if (result.serve_pid || result.workflow_status?.serve_pid) parts.push(`serve pid: ${result.serve_pid || result.workflow_status.serve_pid}`);
+        if (result.bench_pid || result.workflow_status?.bench_pid) parts.push(`bench pid: ${result.bench_pid || result.workflow_status.bench_pid}`);
+        if (result.completed !== undefined) parts.push(result.completed ? "completed" : "running");
+        if (result.running !== undefined && result.completed === undefined) parts.push(result.running ? "running" : "not running");
+        if (result.status_file) parts.push(`status: ${result.status_file}`);
+        if (result.log_file) parts.push(`log: ${result.log_file}`);
+        if (result.serve_log_file) parts.push(`serve log: ${result.serve_log_file}`);
+        if (result.bench_log_file) parts.push(`bench log: ${result.bench_log_file}`);
+        if (result.markdown_table) parts.push("benchmark metrics table generated");
+      }
+
+      if (!parts.length && args && typeof args === "object") {
+        if (args.command) parts.push(`command: ${args.command}`);
+        if (args.container_name) parts.push(`container: ${args.container_name}`);
+        if (args.status_file) parts.push(`status: ${args.status_file}`);
+        if (args.log_file) parts.push(`log: ${args.log_file}`);
+        if (args.model_name) parts.push(`model: ${args.model_name}`);
+      }
+
+      if (!parts.length && fallback) return compactText(fallback, 220);
+      if (!parts.length) return `${toolName} updated`;
+      return compactText(parts.join(" · "), 260);
     }
 
     function normalizeActivityKind(kind) {
@@ -1692,7 +1825,7 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
             </div>
             <span class="activity-badge">${escapeHtml(badge)}</span>
           </div>
-          ${summary ? `<p class="activity-summary">${renderInlineMarkdown(summary)}</p>` : ""}
+          ${activity.compact ? "" : summary ? `<p class="activity-summary">${renderInlineMarkdown(summary)}</p>` : ""}
           ${chips.length ? `<div class="activity-meta">${chips.map((chip) => `<span class="activity-chip">${escapeHtml(chip)}</span>`).join("")}</div>` : ""}
           ${details !== null ? `
             <details class="activity-details">
@@ -1738,6 +1871,19 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
       return message.role !== "activity";
     }
 
+    function renderMessageMeta(message) {
+      if (message.role !== "assistant" || !message.meta) return "";
+      const parts = [];
+      if (message.meta.elapsed_ms !== undefined) parts.push(`耗时 ${formatElapsed(message.meta.elapsed_ms)}`);
+      if (message.meta.context_tokens !== null && message.meta.context_tokens !== undefined) {
+        parts.push(`本轮输入 ${message.meta.context_tokens} tokens`);
+      }
+      if (!parts.length) return "";
+      const warn = message.meta.context_tokens && message.meta.context_tokens > 60000;
+      const warning = warn ? "，输入上下文较长，建议 Clear Chat 清理历史" : "";
+      return `<div class="message-meta ${warn ? "warn" : ""}">${escapeHtml(parts.join(" · ") + warning)}</div>`;
+    }
+
     function renderMessages() {
       confirmationRequests = new Map();
       messagesEl.innerHTML = messages.map((message) => {
@@ -1754,7 +1900,7 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
         const agentLabel = shouldShowMessageAgent(message)
           ? `<div class="message-agent">${escapeHtml(messageAgentName(message))}</div>`
           : "";
-        return `<div class="message ${message.role}${message.streaming ? " streaming" : ""}"><div class="message-body">${agentLabel}${renderMarkdown(cleaned || "")}${confirmationHtml}</div></div>`;
+        return `<div class="message ${message.role}${message.streaming ? " streaming" : ""}"><div class="message-body">${agentLabel}${renderMarkdown(cleaned || "")}${confirmationHtml}${renderMessageMeta(message)}</div></div>`;
       }).join("");
       requestAnimationFrame(updateScrollButton);
     }
@@ -1947,10 +2093,11 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
         upsertToolActivity(key, {
           agentName: agentNameFromPayload(payload),
           kind: "tool",
+          compact: true,
           title: `Calling ${normalized.name}`,
           badge: "tool call",
           summary: details ? `Preparing parameters: ${compactText(details, 160)}` : "Agent is preparing a tool call.",
-          chips: [`tool=${normalized.name}`, `id=${key}`],
+          chips: [`id=${key}`],
           details,
           details_label: "Tool arguments",
         });
@@ -1977,25 +2124,35 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
       if (done && (payload?.result !== undefined || payload?.result_text !== undefined)) {
         mergedDetails.result = payload.result ?? payload.result_text;
       }
-      upsertToolActivity(key, {
+      const patch = {
         agentName: agentNameFromPayload(payload),
         kind: failed ? "error" : done ? "result" : "tool",
+        compact: true,
         title: toolName,
         badge: failed ? "failed" : done ? "completed" : "running",
-        summary: compactText(payload?.summary || payload?.context || payload?.preview || mergedDetails.result || mergedDetails.arguments || `${toolName} ${done ? "completed" : "started"}.`, 220),
+        summary: summarizeToolDetails(toolName, mergedDetails, payload?.summary || payload?.context || payload?.preview || `${toolName} ${done ? "completed" : "started"}.`),
         chips: [
-          `tool=${toolName}`,
           payload?.duration_s ? `duration=${Number(payload.duration_s).toFixed(2)}s` : null,
         ].filter(Boolean),
         details: mergedDetails,
         details_label: "Tool details",
-      });
+        startedAtMs: existing.startedAtMs || (!done ? Date.now() : undefined),
+      };
+      if (done && existing.startedAtMs) {
+        const elapsed = Date.now() - existing.startedAtMs;
+        if (elapsed < TOOL_MIN_RUNNING_MS) {
+          window.setTimeout(() => upsertToolActivity(key, patch), TOOL_MIN_RUNNING_MS - elapsed);
+          return true;
+        }
+      }
+      upsertToolActivity(key, patch);
       return true;
     }
 
     function handleRunCompletedEvent(payload) {
       const eventType = payloadEventName(payload);
       if (eventType !== "run.completed" || !Array.isArray(payload?.messages)) return false;
+      if (payload?.usage) currentTurnUsage = payload.usage;
       payload.messages.forEach((message, index) => {
         if (!message || typeof message !== "object") return;
         if (Array.isArray(message.tool_calls)) {
@@ -2014,9 +2171,10 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
             upsertToolActivity(key, {
               agentName: agentNameFromPayload(payload),
               kind: "tool",
+              compact: true,
               title: toolName,
               badge: "arguments",
-              summary: compactText(args || "Tool called.", 220),
+              summary: summarizeToolDetails(toolName, { arguments: args }, "Tool called."),
               chips: [
                 toolCall.id ? `id=${toolCall.id}` : null,
                 toolCall.call_id ? `call=${toolCall.call_id}` : null,
@@ -2041,9 +2199,10 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
         upsertToolActivity(key, {
           agentName: agentNameFromPayload(payload),
           kind: "result",
+          compact: true,
           title: toolName,
           badge: "output",
-          summary: compactText(content || "Tool returned output.", 220),
+          summary: summarizeToolDetails(toolName, mergedDetails, content || "Tool returned output."),
           chips: [message.tool_call_id ? `id=${message.tool_call_id}` : null].filter(Boolean),
           details: mergedDetails,
           details_label: "Tool details",
@@ -2054,6 +2213,13 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
 
     function handleLifecycleEvent(payload) {
       const eventType = payloadEventName(payload);
+      if (eventType === "tool.progress" && payload?.tool_name === "_thinking") {
+        return true;
+      }
+      if (eventType === "tool.progress") {
+        const usefulText = payload?.delta || payload?.preview || payload?.text || payload?.summary;
+        return !usefulText;
+      }
       return [
         "message.started",
         "assistant.completed",
@@ -2113,7 +2279,6 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
         payload?.subagent_id ? `subagent=${payload.subagent_id}` : null,
         payload?.model ? `model=${payload.model}` : null,
         payload?.toolsets ? `toolsets=${[].concat(payload.toolsets).join(",")}` : null,
-        toolName ? `tool=${toolName}` : null,
         status ? `status=${status}` : null,
       ].filter(Boolean);
 
@@ -2140,10 +2305,11 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
       upsertToolActivity(toolEvent.key, {
         agentName: agentNameFromPayload(payload),
         kind: toolEvent.kind,
+        compact: true,
         title: toolEvent.name,
         badge: toolEvent.kind === "result" ? "completed" : toolEvent.kind === "error" ? "failed" : "running",
-        summary,
-        chips: [`tool=${toolEvent.name}`, `event=${toolEvent.eventType || "tool"}`],
+        summary: summarizeToolDetails(toolEvent.name, { result: toolEvent.details }, summary),
+        chips: [`event=${toolEvent.eventType || "tool"}`],
         details: toolEvent.details,
         details_label: toolEvent.detailsLabel,
       });
@@ -2166,10 +2332,11 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
       upsertToolActivity(key, {
         agentName: agentNameFromPayload(payload),
         kind: done ? "result" : "tool",
+          compact: true,
         title: done ? `Prepared ${name}` : `Calling ${name}`,
         badge: done ? "tool ready" : "tool call",
         summary: details ? `${done ? "Final" : "Streaming"} parameters: ${compactText(details, 160)}` : "Agent is preparing a function call.",
-        chips: [`tool=${name}`, `id=${key}`],
+        chips: [`id=${key}`],
         details,
         details_label: "Tool arguments",
       });
@@ -2193,10 +2360,11 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
       insertActivityMessage({
         agentName: agentNameFromPayload(payload),
         kind: "result",
+        compact: true,
         title: `${toolName} returned`,
         badge: "tool result",
         summary: compactText(result, 220) || "Tool returned a result.",
-        chips: [toolName !== "tool" ? `tool=${toolName}` : null, callId ? `id=${callId}` : null].filter(Boolean),
+        chips: [callId ? `id=${callId}` : null].filter(Boolean),
         details: result,
         details_label: "Tool result",
       });
@@ -2358,7 +2526,7 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
     }
 
     function resetStreamingRenderer() {
-      if (streamingRenderTimer) window.clearInterval(streamingRenderTimer);
+      if (streamingRenderTimer) window.clearTimeout(streamingRenderTimer);
       streamingRenderTimer = null;
       streamingRenderQueue = "";
       streamingRenderedContent = "";
@@ -2370,20 +2538,40 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
       streamingRenderQueue += delta;
       if (streamingRenderTimer) return;
 
-      streamingRenderTimer = window.setInterval(() => {
+      const drain = () => {
         if (!streamingRenderQueue) {
-          window.clearInterval(streamingRenderTimer);
           streamingRenderTimer = null;
           resolveStreamingDrain();
           return;
         }
 
-        const chunkSize = streamingRenderQueue.length > 80 ? 4 : 2;
+        const queueLength = streamingRenderQueue.length;
+        let chunkSize = 2;
+        let delay = 22;
+        if (queueLength > 4000) {
+          chunkSize = 96;
+          delay = 4;
+        } else if (queueLength > 2000) {
+          chunkSize = 64;
+          delay = 6;
+        } else if (queueLength > 1000) {
+          chunkSize = 36;
+          delay = 8;
+        } else if (queueLength > 400) {
+          chunkSize = 18;
+          delay = 12;
+        } else if (queueLength > 120) {
+          chunkSize = 8;
+          delay = 16;
+        }
         const nextChunk = streamingRenderQueue.slice(0, chunkSize);
         streamingRenderQueue = streamingRenderQueue.slice(chunkSize);
         streamingRenderedContent += nextChunk;
         updateStreamingAssistantMessage(streamingRenderedContent);
-      }, 20);
+        streamingRenderTimer = window.setTimeout(drain, delay);
+      };
+
+      streamingRenderTimer = window.setTimeout(drain, 0);
     }
 
     function waitForStreamingDrain() {
@@ -2399,6 +2587,12 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
         if (!lastMessage.content.trim()) {
           lastMessage.content = "(No text returned)";
         }
+        const elapsedMs = currentTurnStartedAt ? Date.now() - currentTurnStartedAt : undefined;
+        lastMessage.meta = {
+          elapsed_ms: elapsedMs,
+          context_tokens: contextTokensFromUsage(currentTurnUsage),
+          usage: currentTurnUsage,
+        };
         renderMessages();
       }
     }
@@ -2419,6 +2613,8 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
       savePendingRequest(text);
       activeToolActivities = new Map();
       genericEventCount = 0;
+      currentTurnStartedAt = Date.now();
+      currentTurnUsage = null;
 
       try {
         const response = await fetch("/api/chat/stream", {
@@ -2426,6 +2622,7 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             messages: buildRequestMessages(),
+            session_id: getHermesSessionId(),
           }),
         });
         if (!response.ok) {
@@ -2489,6 +2686,15 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
       const toolName = confirmation.tool_name || confirmation.tool || "tool";
       const summary = confirmationSummary(confirmation);
       const parameters = confirmation.parameters || {};
+      const key = id;
+      if (confirmationStates[key]) {
+        showToast("Confirmation already handled");
+        renderMessages();
+        return;
+      }
+      confirmationStates[key] = approved ? "approved" : "cancelled";
+      saveConfirmationStates();
+      renderMessages();
       const payload = approved
         ? [
             "VAF_CONFIRM_EXECUTION",
@@ -2529,9 +2735,12 @@ The VAF chat UI will render this as a confirmation card. When the user clicks Co
       }
     });
 
-    document.getElementById("clear").addEventListener("click", () => {
+    document.getElementById("clear").addEventListener("click", async () => {
       messages = [];
+      confirmationStates = {};
+      saveConfirmationStates();
       clearPendingRequest();
+      await resetHermesSession();
       saveMessages();
       renderMessages();
       showToast("Chat cleared");

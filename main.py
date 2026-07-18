@@ -130,11 +130,39 @@ def ensure_session(session_id: str = DEFAULT_SESSION_ID) -> str:
         return session_id
     status, payload = request_json(
         f"{api_root}/api/sessions",
-        payload={"id": session_id, "title": "VAF Web Chat", "model": DEFAULT_MODEL},
+        payload={
+            "id": session_id,
+            "title": f"VAF Web Chat {session_id[-8:]}",
+            "model": DEFAULT_MODEL,
+        },
     )
     if status not in {200, 201, 409}:
         raise RuntimeError(f"Failed to create Hermes session {session_id}: {payload}")
     return session_id
+
+
+def delete_session(session_id: str) -> tuple[int, dict[str, object]]:
+    request = Request(
+        f"{get_hermes_api_root()}/api/sessions/{session_id}",
+        headers={
+            "Accept": "application/json",
+            "Authorization": f"Bearer {get_hermes_api_key()}",
+        },
+        method="DELETE",
+    )
+    try:
+        with urlopen(request, timeout=5) as response:
+            response_body = response.read().decode("utf-8")
+            return response.status, json.loads(response_body) if response_body else {}
+    except HTTPError as exc:
+        error_body = exc.read().decode("utf-8", errors="replace")
+        try:
+            payload = json.loads(error_body)
+        except json.JSONDecodeError:
+            payload = {"error": error_body or exc.reason}
+        return exc.code, payload
+    except (URLError, TimeoutError) as exc:
+        return HTTPStatus.BAD_GATEWAY, {"error": str(exc)}
 
 
 class VAFChatHandler(BaseHTTPRequestHandler):
@@ -158,6 +186,9 @@ class VAFChatHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/chat/stream":
             self.handle_chat_stream()
+            return
+        if self.path == "/api/session/reset":
+            self.handle_session_reset()
             return
         self.send_error(HTTPStatus.NOT_FOUND)
 
@@ -329,6 +360,25 @@ class VAFChatHandler(BaseHTTPRequestHandler):
             send_event({"type": "error", "message": error_payload})
         except URLError as exc:
             send_event({"type": "error", "message": str(exc.reason)})
+
+    def handle_session_reset(self) -> None:
+        payload = self.read_json()
+        session_id = str(payload.get("session_id") or "").strip()
+        if not session_id:
+            self.send_json(
+                {"success": False, "error": "session_id is required"},
+                status=HTTPStatus.BAD_REQUEST,
+            )
+            return
+        status, response_payload = delete_session(session_id)
+        self.send_json(
+            {
+                "success": status in {200, 204, 404},
+                "status": status,
+                "response": response_payload,
+            },
+            status=HTTPStatus.OK,
+        )
 
     def read_json(self) -> dict[str, object]:
         length = int(self.headers.get("Content-Length", "0"))

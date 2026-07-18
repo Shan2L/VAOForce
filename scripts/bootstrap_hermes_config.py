@@ -69,6 +69,7 @@ plugins:
   enabled:
   - dockerOp
   - vllmBench
+  - torchProf
   disabled: []
 code_execution:
   timeout: 300

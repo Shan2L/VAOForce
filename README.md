@@ -18,6 +18,13 @@ When Hermes is not installed yet, `install.sh` installs it with
 directly. This avoids the slow Chromium/Playwright setup path and skips prompts
 for optional system build tools on machines without sudo.
 
+VAF plugin runtime dependencies are installed into Hermes' own virtual
+environment. If the Hermes Python cannot be auto-detected, set:
+
+```bash
+HERMES_PYTHON=/path/to/hermes/venv/bin/python bash install.sh
+```
+
 To install dependencies without changing Hermes config:
 
 ```bash

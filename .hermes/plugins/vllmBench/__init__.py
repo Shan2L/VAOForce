@@ -11,26 +11,26 @@ for path in (PLUGIN_ROOT, APP_ROOT):
 from .schema import (
     BENCH_SERVE_VLLM_SCHEMA,
     CONVERT_BENCH_LOG_TO_MARKDOWN_TABLE_SCHEMA,
-    GET_VLLM_BENCH_EXAMPLE_CONFIG_SCHEMA,
+    GET_BENCH_SERVE_EXAMPLE_CONFIG_SCHEMA,
     POLL_VLLM_JOB_SCHEMA,
 )
 from .tool import (
     bench_serve_vllm_tool,
     convert_bench_log_to_markdown_table,
-    get_vllm_bench_example_config,
+    get_bench_serve_example_config,
     poll_vllm_job,
 )
 
 
 def register(ctx):
     ctx.register_tool(
-        name="get_vllm_bench_example_config",
+        name="get_bench_serve_example_config",
         toolset="vllmBench",
-        schema=GET_VLLM_BENCH_EXAMPLE_CONFIG_SCHEMA,
-        handler=get_vllm_bench_example_config,
+        schema=GET_BENCH_SERVE_EXAMPLE_CONFIG_SCHEMA,
+        handler=get_bench_serve_example_config,
         description=(
-            "Return an example config showing valid model_cfg, serve_cfg, "
-            "profiler_cfg, and bench_cfg shapes for vLLM benchmarking."
+            "Return an example config showing valid serve_cfg and bench_cfg "
+            "shapes for the bench_serve_vllm workflow."
         ),
     )
 

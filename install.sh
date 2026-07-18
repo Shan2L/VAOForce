@@ -10,6 +10,42 @@ if ! command -v hermes &> /dev/null; then
     curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --skip-setup --skip-browser --non-interactive
 fi
 
+resolve_hermes_python() {
+    if [[ -n "${HERMES_PYTHON:-}" ]]; then
+        echo "$HERMES_PYTHON"
+        return
+    fi
+
+    local default_python="$HOME/.hermes/hermes-agent/venv/bin/python"
+    if [[ -x "$default_python" ]]; then
+        echo "$default_python"
+        return
+    fi
+
+    local hermes_bin
+    hermes_bin="$(command -v hermes)"
+    local shebang
+    shebang="$(head -n 1 "$hermes_bin" || true)"
+    if [[ "$shebang" == '#!'*python* ]]; then
+        echo "${shebang#\#!}"
+        return
+    fi
+
+    local wrapped_hermes
+    wrapped_hermes="$(grep -oE '/[^"]+/venv/bin/hermes' "$hermes_bin" | head -n 1 || true)"
+    if [[ -n "$wrapped_hermes" ]]; then
+        echo "$(dirname "$wrapped_hermes")/python"
+        return
+    fi
+
+    echo "Unable to resolve Hermes Python. Set HERMES_PYTHON=/path/to/hermes/venv/bin/python." >&2
+    return 1
+}
+
+# install Hermes plugin runtime dependencies into Hermes' own virtual environment
+HERMES_PYTHON_PATH="$(resolve_hermes_python)"
+uv pip install docker --python "$HERMES_PYTHON_PATH"
+
 mkdir -p "$HOME/.vaf"
 
 if ! grep -q "export VAF_HOME=$HOME/.vaf" ~/.bashrc; then
@@ -21,3 +57,4 @@ export VAF_HOME="$HOME/.vaf"
 if [[ "${VAF_BOOTSTRAP_HERMES_CONFIG:-1}" == "1" ]]; then
     uv run python scripts/bootstrap_hermes_config.py --force
 fi
+
