@@ -48,7 +48,7 @@ VLLM_TORCH_PROFILING_SCHEMA = {
             "log_dir": {
                 "type": "string",
                 "description": "Container log directory.",
-                "default": "/app/VAF/workdir",
+                "default": "/app/VAOForce/workdir",
             },
             "serve_cfg": {
                 "type": "object",
@@ -100,7 +100,11 @@ VLLM_TORCH_PROFILING_SCHEMA = {
 
 POLL_TORCH_PROFILING_JOB_SCHEMA = {
     "name": "poll_torch_profiling_job",
-    "description": "Poll a torch profiling workflow status_file or container PID/log.",
+    "description": (
+        "Poll a torch profiling workflow status_file or container PID/log. When "
+        "profiling has completed and the vLLM serve PID is still known, show the "
+        "user a confirmation card asking whether to stop that vLLM serve process."
+    ),
     "parameters": {
         "type": "object",
         "properties": {
@@ -124,5 +128,41 @@ POLL_TORCH_PROFILING_JOB_SCHEMA = {
             },
         },
         "required": [],
+    },
+}
+
+
+STOP_TORCH_PROFILE_VLLM_SERVE_SCHEMA = {
+    "name": "stop_torch_profile_vllm_serve",
+    "description": (
+        "Stop a vLLM serve process inside a Docker container by PID after a torch "
+        "profiling workflow completes. Use only after explicit user confirmation."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "container_name": {
+                "type": "string",
+                "description": "Exact Docker container name where vLLM serve is running.",
+            },
+            "pid": {
+                "type": ["string", "integer"],
+                "description": "vLLM serve PID inside the container.",
+            },
+            "timeout_seconds": {
+                "type": "integer",
+                "description": "Seconds to wait after SIGTERM before SIGKILL.",
+                "default": 8,
+            },
+            "confirmed": {
+                "type": "boolean",
+                "description": "Must be true only after the user confirms stopping vLLM serve.",
+            },
+            "confirmation_summary": {
+                "type": "string",
+                "description": "Complete stop request summary confirmed by the user.",
+            },
+        },
+        "required": ["container_name", "pid", "confirmed", "confirmation_summary"],
     },
 }

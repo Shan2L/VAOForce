@@ -1,0 +1,3 @@
+name: traceLens
+version: "1.0.0"
+description: TraceLens Agent analysis workflow tools for VAOForce profiler traces.

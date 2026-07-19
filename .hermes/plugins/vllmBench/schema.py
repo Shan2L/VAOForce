@@ -43,8 +43,8 @@ BENCH_SERVE_VLLM_SCHEMA = {
             },
             "log_dir": {
                 "type": "string",
-                "description": "Container path for logs. Defaults to /app/VAF/workdir.",
-                "default": "/app/VAF/workdir",
+                "description": "Container path for logs. Defaults to /app/VAOForce/workdir.",
+                "default": "/app/VAOForce/workdir",
             },
             "serve_cfg": {
                 "type": "object",
@@ -89,7 +89,9 @@ POLL_VLLM_JOB_SCHEMA = {
     "name": "poll_vllm_job",
     "description": (
         "Poll a vLLM workflow status_file, or poll a container process by "
-        "container_name, pid, and optional log_file."
+        "container_name, pid, and optional log_file. When a benchmark workflow "
+        "is completed and the vLLM serve PID is still known, show the user a "
+        "confirmation card asking whether to stop that vLLM serve process."
     ),
     "parameters": {
         "type": "object",
@@ -117,6 +119,42 @@ POLL_VLLM_JOB_SCHEMA = {
             },
         },
         "required": [],
+    },
+}
+
+
+STOP_VLLM_SERVE_SCHEMA = {
+    "name": "stop_vllm_serve",
+    "description": (
+        "Stop a vLLM serve process inside a Docker container by PID. Use this only "
+        "after poll_vllm_job reports completion and the user confirms the stop request."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "container_name": {
+                "type": "string",
+                "description": "Exact Docker container name where vLLM serve is running.",
+            },
+            "pid": {
+                "type": ["string", "integer"],
+                "description": "vLLM serve PID inside the container.",
+            },
+            "timeout_seconds": {
+                "type": "integer",
+                "description": "Seconds to wait after SIGTERM before SIGKILL.",
+                "default": 8,
+            },
+            "confirmed": {
+                "type": "boolean",
+                "description": "Must be true only after the user confirms stopping vLLM serve.",
+            },
+            "confirmation_summary": {
+                "type": "string",
+                "description": "Complete stop request summary confirmed by the user.",
+            },
+        },
+        "required": ["container_name", "pid", "confirmed", "confirmation_summary"],
     },
 }
 

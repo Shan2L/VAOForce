@@ -1,0 +1,16 @@
+{
+  "name": "VAOForce Agent",
+  "short_name": "VAOForce",
+  "description": "VAOForce Agent Chat for vLLM diagnosis and recovery.",
+  "icons": [
+    {
+      "src": "/vaoforce-stethoscope.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "theme_color": "#2563eb",
+  "background_color": "#f7f9ff",
+  "display": "standalone"
+}

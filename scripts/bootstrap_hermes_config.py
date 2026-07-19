@@ -6,8 +6,8 @@ from datetime import datetime
 from pathlib import Path
 
 
-def render_config(vaf_root: Path, api_server_key: str) -> str:
-    skills_dir = vaf_root / "skills"
+def render_config(vaoforce_root: Path, api_server_key: str) -> str:
+    skills_dir = vaoforce_root / "skills"
     return f"""model:
   default: openai/GPT55
   provider: custom
@@ -70,6 +70,7 @@ plugins:
   - dockerOp
   - vllmBench
   - torchProf
+  - traceLens
   disabled: []
 code_execution:
   timeout: 300
@@ -92,38 +93,38 @@ API_SERVER_KEY: {api_server_key}
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Write a VAF-ready Hermes config without interactive setup."
+        description="Write a VAOForce-ready Hermes config without interactive setup."
     )
     parser.add_argument(
         "--force", action="store_true", help="Overwrite config without asking."
     )
     parser.add_argument(
         "--api-server-key",
-        default=os.getenv("VAF_HERMES_API_KEY")
+        default=os.getenv("VAOFORCE_HERMES_API_KEY")
         or os.getenv("API_SERVER_KEY")
         or "local-dev-secret",
     )
     args = parser.parse_args()
 
-    vaf_root = Path(__file__).resolve().parents[1]
+    vaoforce_root = Path(__file__).resolve().parents[1]
     hermes_home = Path(os.getenv("HERMES_HOME") or Path.home() / ".hermes")
     config_path = hermes_home / "config.yaml"
     hermes_home.mkdir(parents=True, exist_ok=True)
 
     if config_path.exists():
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        backup_path = config_path.with_suffix(f".yaml.vaf-backup-{timestamp}")
+        backup_path = config_path.with_suffix(f".yaml.vaoforce-backup-{timestamp}")
         backup_path.write_text(
             config_path.read_text(encoding="utf-8"), encoding="utf-8"
         )
         print(f"Backed up existing Hermes config to {backup_path}")
 
     config_path.write_text(
-        render_config(vaf_root, args.api_server_key), encoding="utf-8"
+        render_config(vaoforce_root, args.api_server_key), encoding="utf-8"
     )
-    print(f"Wrote VAF-ready Hermes config to {config_path}")
+    print(f"Wrote VAOForce-ready Hermes config to {config_path}")
     print(
-        "Hermes setup wizard can be skipped for VAF. Start with: VAF_API_KEY=... uv run python start.py"
+        "Hermes setup wizard can be skipped for VAOForce. Start with: VAOFORCE_API_KEY=... uv run python start.py"
     )
     return 0
 

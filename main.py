@@ -7,6 +7,7 @@ import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -16,16 +17,16 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
 DEFAULT_HERMES_BASE_URL = "http://127.0.0.1:8642/v1"
 DEFAULT_MODEL = "hermes-agent"
-DEFAULT_SESSION_ID = "vaf-web-chat"
+DEFAULT_SESSION_ID = "vaoforce-web-chat"
 
 
 def get_hermes_base_url() -> str:
-    return os.getenv("VAF_HERMES_BASE_URL", DEFAULT_HERMES_BASE_URL).rstrip("/")
+    return os.getenv("VAOFORCE_HERMES_BASE_URL", DEFAULT_HERMES_BASE_URL).rstrip("/")
 
 
 def get_hermes_api_key() -> str:
     return (
-        os.getenv("VAF_HERMES_API_KEY")
+        os.getenv("VAOFORCE_HERMES_API_KEY")
         or os.getenv("API_SERVER_KEY")
         or "local-dev-secret"
     )
@@ -132,7 +133,7 @@ def ensure_session(session_id: str = DEFAULT_SESSION_ID) -> str:
         f"{api_root}/api/sessions",
         payload={
             "id": session_id,
-            "title": f"VAF Web Chat {session_id[-8:]}",
+            "title": f"VAOForce Web Chat {session_id[-8:]}",
             "model": DEFAULT_MODEL,
         },
     )
@@ -165,18 +166,23 @@ def delete_session(session_id: str) -> tuple[int, dict[str, object]]:
         return HTTPStatus.BAD_GATEWAY, {"error": str(exc)}
 
 
-class VAFChatHandler(BaseHTTPRequestHandler):
-    server_version = "VAFChat/0.1"
+class VAOForceChatHandler(BaseHTTPRequestHandler):
+    server_version = "VAOForceChat/0.1"
 
     def do_GET(self) -> None:
-        if self.path in {"/", "/index.html"}:
+        request_path = unquote(urlparse(self.path).path)
+        if request_path in {"/", "/index.html"}:
             self.send_file(PUBLIC_DIR / "index.html")
             return
-        if self.path == "/api/status":
+        if request_path == "/api/status":
             self.handle_status()
             return
-        if self.path.startswith("/public/"):
-            self.send_file(PUBLIC_DIR / self.path.removeprefix("/public/"))
+        if request_path.startswith("/public/"):
+            self.send_file(PUBLIC_DIR / request_path.removeprefix("/public/"))
+            return
+        public_asset = PUBLIC_DIR / request_path.removeprefix("/")
+        if request_path != "/" and public_asset.is_file():
+            self.send_file(public_asset)
             return
         self.send_error(HTTPStatus.NOT_FOUND)
 
@@ -424,15 +430,15 @@ class VAFChatHandler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
-    host = os.getenv("VAF_CHAT_HOST", DEFAULT_HOST)
-    port = int(os.getenv("VAF_CHAT_PORT", str(DEFAULT_PORT)))
-    server = ThreadingHTTPServer((host, port), VAFChatHandler)
-    print(f"VAF Agent Chat listening on http://{host}:{port}")
+    host = os.getenv("VAOFORCE_CHAT_HOST", DEFAULT_HOST)
+    port = int(os.getenv("VAOFORCE_CHAT_PORT", str(DEFAULT_PORT)))
+    server = ThreadingHTTPServer((host, port), VAOForceChatHandler)
+    print(f"VAOForce Agent Chat listening on http://{host}:{port}")
     print(f"Hermes API: {get_hermes_base_url()}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nShutting down VAF Agent Chat")
+        print("\nShutting down VAOForce Agent Chat")
     finally:
         server.server_close()
     return 0

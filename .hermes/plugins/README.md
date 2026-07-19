@@ -1,6 +1,6 @@
-# VAF Plugin Sources
+# VAOForce Plugin Sources
 
-This directory stores VAF-managed Hermes plugin source code:
+This directory stores VAOForce-managed Hermes plugin source code:
 
 ```text
 plugins/
@@ -11,7 +11,7 @@ plugins/
 
 Hermes does not scan this directory directly by default. To use one of these
 plugins, either copy/install it under `~/.hermes/plugins/`, or move it under
-`VAF/.hermes/plugins/` and start Hermes from `VAF` with:
+`VAOForce/.hermes/plugins/` and start Hermes from `VAOForce` with:
 
 ```bash
 HERMES_ENABLE_PROJECT_PLUGINS=true hermes api
@@ -49,13 +49,13 @@ Use this flow:
 3. When showing `mounts`, point out the recommended workdir mount:
 
    ```text
-   ${VAF_HOME:-$HOME/.vaf}/workdirs/VAF_<timestamp> -> /app/VAF/workdir
+   ${VAOFORCE_HOME:-$HOME/.vaoforce}/workdirs/VAOFORCE_<timestamp> -> /app/VAOForce/workdir
    ```
 
    Explain that this mount lets commands executed inside the container write
-   business output files to `/app/VAF/workdir`, while the files persist on the
-   host under `${VAF_HOME:-$HOME/.vaf}/workdirs/`. This is separate from VAF's
-   own logs directory, which is reserved for VAF runtime logs. Keep this mount
+   business output files to `/app/VAOForce/workdir`, while the files persist on the
+   host under `${VAOFORCE_HOME:-$HOME/.vaoforce}/workdirs/`. This is separate from VAOForce's
+   own logs directory, which is reserved for VAOForce runtime logs. Keep this mount
    unless the user explicitly says they do not need persistent container
    outputs.
 4. Ask the user what they want to change, and ask for the final
@@ -132,20 +132,20 @@ The final tool call must include:
   "workflow_id": "vllmbench-...",
   "workflow_pid": 12345,
   "container_name": "container",
-  "status_file": "/home/user/.vaf/logs/vllmBench_workflows/....status.json",
-  "serve_log_file": "/app/VAF/workdir/VAF_serve.log",
-  "bench_log_file": "/app/VAF/workdir/VAF_bench.log"
+  "status_file": "/home/user/.vaoforce/logs/vllmBench_workflows/....status.json",
+  "serve_log_file": "/app/VAOForce/workdir/VAOFORCE_serve.log",
+  "bench_log_file": "/app/VAOForce/workdir/VAOFORCE_bench.log"
 }
 ```
 
 ### Chat UI Confirmation Card
 
-The VAF chat UI can render an interactive confirmation card. When the agent
+The VAOForce chat UI can render an interactive confirmation card. When the agent
 needs user approval before running a tool, it should return the full
 confirmation information in this fenced block:
 
 ````text
-```vaf-confirmation
+```vaoforce-confirmation
 {
   "title": "Confirm execution",
   "tool_name": "create_docker_container",
@@ -160,7 +160,7 @@ confirmation information in this fenced block:
 ````
 
 The UI renders the block as a card with `Confirm & Run` and `Cancel` buttons.
-When the user clicks `Confirm & Run`, the UI sends a `VAF_CONFIRM_EXECUTION`
+When the user clicks `Confirm & Run`, the UI sends a `VAOFORCE_CONFIRM_EXECUTION`
 message back to the agent with the full parameter JSON and summary. Only then
 should the agent call the tool.
 

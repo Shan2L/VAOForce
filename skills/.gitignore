@@ -2,3 +2,5 @@
 # skills by default.
 *
 !.gitignore
+!vllm_model_analysis/
+!vllm_model_analysis/SKILL.md

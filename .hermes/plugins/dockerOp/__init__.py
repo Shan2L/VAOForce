@@ -18,7 +18,7 @@ def register(ctx):
         handler=get_default_container_params_tool,
         description=(
             "Return the recommended default Docker container parameters for "
-            "VAF ROCm/vLLM workloads so the user can confirm or edit them."
+            "VAOForce ROCm/vLLM workloads so the user can confirm or edit them."
         ),
     )
 

@@ -12,12 +12,14 @@ from .schema import (
     GET_BENCH_SERVE_EXAMPLE_CONFIG_SCHEMA,
     GET_TORCH_PROFILER_EXAMPLE_CONFIG_SCHEMA,
     POLL_TORCH_PROFILING_JOB_SCHEMA,
+    STOP_TORCH_PROFILE_VLLM_SERVE_SCHEMA,
     VLLM_TORCH_PROFILING_SCHEMA,
 )
 from .tool import (
     get_bench_serve_example_config,
     get_torch_profiler_example_config,
     poll_vllm_job,
+    stop_torch_profile_vllm_serve_tool,
     vllm_torch_profiling_tool,
 )
 
@@ -59,4 +61,12 @@ def register(ctx):
         schema=POLL_TORCH_PROFILING_JOB_SCHEMA,
         handler=poll_vllm_job,
         description="Poll a torch profiling workflow status file or container PID/log.",
+    )
+
+    ctx.register_tool(
+        name="stop_torch_profile_vllm_serve",
+        toolset="torchProf",
+        schema=STOP_TORCH_PROFILE_VLLM_SERVE_SCHEMA,
+        handler=stop_torch_profile_vllm_serve_tool,
+        description="Stop a vLLM serve process by PID after user confirmation.",
     )

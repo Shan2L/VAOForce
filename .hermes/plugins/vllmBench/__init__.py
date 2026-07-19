@@ -13,12 +13,14 @@ from .schema import (
     CONVERT_BENCH_LOG_TO_MARKDOWN_TABLE_SCHEMA,
     GET_BENCH_SERVE_EXAMPLE_CONFIG_SCHEMA,
     POLL_VLLM_JOB_SCHEMA,
+    STOP_VLLM_SERVE_SCHEMA,
 )
 from .tool import (
     bench_serve_vllm_tool,
     convert_bench_log_to_markdown_table,
     get_bench_serve_example_config,
     poll_vllm_job,
+    stop_vllm_serve_tool,
 )
 
 
@@ -51,6 +53,14 @@ def register(ctx):
         schema=POLL_VLLM_JOB_SCHEMA,
         handler=poll_vllm_job,
         description="Poll a vLLM workflow status file or container PID/log.",
+    )
+
+    ctx.register_tool(
+        name="stop_vllm_serve",
+        toolset="vllmBench",
+        schema=STOP_VLLM_SERVE_SCHEMA,
+        handler=stop_vllm_serve_tool,
+        description="Stop a vLLM serve process by PID after user confirmation.",
     )
 
     ctx.register_tool(

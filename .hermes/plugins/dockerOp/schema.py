@@ -4,7 +4,7 @@ CREATE_DOCKER_CONTAINER_SCHEMA = {
         "Create and start a Docker container for ROCm/vLLM workloads. "
         "You may first call get_default_container_params to get a recommended ROCm/vLLM default profile. "
         "Before calling this tool, show the full final parameter set to the user, including any defaults, and ask whether they want to change anything. "
-        "When showing mounts, explicitly explain that the host workdir mount should normally be included so commands inside the container can persist business outputs back to the host. This workdir is separate from VAF's own log directory. "
+        "When showing mounts, explicitly explain that the host workdir mount should normally be included so commands inside the container can persist business outputs back to the host. This workdir is separate from VAOForce's own log directory. "
         "Do not invent image names, tags, container names, devices, mounts, environment variables, entrypoints, or commands beyond the returned defaults or explicit user input. "
         "After collecting the complete parameter set, summarize all parameters back to the user and call this tool only after the user explicitly confirms execution."
     ),
@@ -21,7 +21,7 @@ CREATE_DOCKER_CONTAINER_SCHEMA = {
             },
             "container_name": {
                 "type": "string",
-                "description": f"Name for the Docker container. Ask the user to provide or confirm the exact name before execution. Default to VAF_container_name_`datetime_str` if not provided.",
+                "description": f"Name for the Docker container. Ask the user to provide or confirm the exact name before execution. Default to VAOFORCE_container_name_`datetime_str` if not provided.",
             },
             "devices": {
                 "type": "array",
@@ -31,7 +31,7 @@ CREATE_DOCKER_CONTAINER_SCHEMA = {
             },
             "mounts": {
                 "type": "array",
-                "description": "Bind mounts to attach to the container. Show the user the recommended workdir mount from the defaults and explain it persists business outputs from /app/VAF/workdir back to the host under VAF_HOME/workdirs; remove it only if the user explicitly says they do not need persistent outputs. Ask the user for any additional source and target pairs.",
+                "description": "Bind mounts to attach to the container. Show the user the recommended workdir mount from the defaults and explain it persists business outputs from /app/VAOForce/workdir back to the host under VAOFORCE_HOME/workdirs; remove it only if the user explicitly says they do not need persistent outputs. Ask the user for any additional source and target pairs.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -81,7 +81,7 @@ CREATE_DOCKER_CONTAINER_SCHEMA = {
 GET_DEFAULT_CONTAINER_PARAMS_SCHEMA = {
     "name": "get_default_container_params",
     "description": (
-        "Return the recommended default Docker container parameters for the VAF ROCm/vLLM environment. "
+        "Return the recommended default Docker container parameters for the VAOForce ROCm/vLLM environment. "
         "Use this to reduce user input. After receiving these defaults, show them to the user, explain the business workdir output mount, ask for container_name and any changes, then ask for explicit confirmation before creating the container."
     ),
     "parameters": {

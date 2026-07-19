@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">VAOForce stethoscope web icon</title>
+  <desc id="desc">A diagnostic stethoscope with a pulse line and circuit nodes.</desc>
+  <defs>
+    <linearGradient id="bg" x1="14" y1="10" x2="114" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset="0.58" stop-color="#7c3aed"/>
+      <stop offset="1" stop-color="#0ea5e9"/>
+    </linearGradient>
+    <linearGradient id="tube" x1="30" y1="22" x2="98" y2="105" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#bfdbfe"/>
+      <stop offset="0.5" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#99f6e4"/>
+    </linearGradient>
+    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.6" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="#07111f"/>
+  <rect x="8" y="8" width="112" height="112" rx="25" fill="url(#bg)" opacity="0.94"/>
+  <path d="M35 25v27c0 16 12 29 29 29s29-13 29-29V25" fill="none" stroke="url(#tube)" stroke-width="8" stroke-linecap="round" filter="url(#softGlow)"/>
+  <path d="M64 81v11c0 9 7 16 16 16s16-7 16-16" fill="none" stroke="#dbeafe" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="97" cy="91" r="13" fill="rgba(255,255,255,0.18)" stroke="#ffffff" stroke-width="5"/>
+  <circle cx="97" cy="91" r="5" fill="#99f6e4"/>
+  <path d="M23 67h18l7-13 10 25 10-35 8 23h29" fill="none" stroke="#7dd3fc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
+  <circle cx="35" cy="25" r="7" fill="#bae6fd" stroke="#ffffff" stroke-width="3"/>
+  <circle cx="93" cy="25" r="7" fill="#bae6fd" stroke="#ffffff" stroke-width="3"/>
+  <path d="M28 101h13m-13-74h8m56 74h13m-13-74h8" stroke="#bfdbfe" stroke-width="4" stroke-linecap="round" opacity="0.72"/>
+</svg>

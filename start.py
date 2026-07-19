@@ -10,21 +10,24 @@ processes = []
 log_files = []
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VAF_LOG_DIR = f"{os.getenv('VAF_HOME')}/logs"
+VAOFORCE_LOG_DIR = f"{os.getenv('VAOFORCE_HOME')}/logs"
 
 datetime_str = datetime.now().strftime("%Y%m%d_%H%M%S")
-CUR_LOG_DIR = os.path.join(VAF_LOG_DIR, f"vaf_{datetime_str}")
+CUR_LOG_DIR = os.path.join(VAOFORCE_LOG_DIR, f"vaoforce_{datetime_str}")
 
 
 PROXY_LOG_FILE = os.path.join(CUR_LOG_DIR, "proxy.log")
 HERMES_LOG_FILE = os.path.join(CUR_LOG_DIR, "hermes.log")
 SERVER_LOG_FILE = os.path.join(CUR_LOG_DIR, "server.log")
 
+LOG_TAIL_INTERVAL_SECONDS = 1
+MAX_LOG_LINES_PER_TICK = 120
+
 
 REQUIRED_PORTS = {
-    "LiteLLM proxy": int(os.getenv("VAF_PROXY_PORT", "4000")),
+    "LiteLLM proxy": int(os.getenv("VAOFORCE_PROXY_PORT", "4000")),
     "Hermes API": int(os.getenv("API_SERVER_PORT", "8642")),
-    "VAF chat server": int(os.getenv("VAF_CHAT_PORT", "8787")),
+    "VAOForce chat server": int(os.getenv("VAOFORCE_CHAT_PORT", "8787")),
 }
 
 
@@ -42,8 +45,62 @@ def check_required_ports():
         details = ", ".join(f"{name}:{port}" for name, port in occupied)
         raise RuntimeError(
             f"Required port(s) already in use: {details}. "
-            "Stop the old VAF/Hermes processes before starting again."
+            "Stop the old VAOForce/Hermes processes before starting again."
         )
+
+
+def vaoforce_timestamp() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def vaoforce_log(message: str):
+    print(f"[VAOForce][{vaoforce_timestamp()}] {message}", flush=True)
+
+
+class LogFollower:
+    def __init__(self, label: str, path: str):
+        self.label = label
+        self.path = path
+        self.offset = 0
+        self.partial = ""
+
+    def emit_new_lines(self):
+        if not os.path.exists(self.path):
+            return
+
+        size = os.path.getsize(self.path)
+        if size < self.offset:
+            self.offset = 0
+            self.partial = ""
+        if size == self.offset:
+            return
+
+        with open(self.path, "r", encoding="utf-8", errors="replace") as handle:
+            handle.seek(self.offset)
+            chunk = handle.read()
+            self.offset = handle.tell()
+
+        if not chunk:
+            return
+
+        text = self.partial + chunk
+        if text.endswith("\n"):
+            lines = text.splitlines()
+            self.partial = ""
+        else:
+            lines = text.splitlines()
+            self.partial = lines.pop() if lines else text
+
+        if len(lines) > MAX_LOG_LINES_PER_TICK:
+            omitted = len(lines) - MAX_LOG_LINES_PER_TICK
+            lines = lines[-MAX_LOG_LINES_PER_TICK:]
+            print(
+                f"[{self.label}] ... omitted {omitted} earlier log lines ...",
+                flush=True,
+            )
+
+        for line in lines:
+            print(f"[{self.label}] {line}", flush=True)
 
 
 def start_process(cmd, log_file, env_overrides=None):
@@ -69,7 +126,7 @@ def start_process(cmd, log_file, env_overrides=None):
 def terminate_process_tree(proc, label):
     if proc.poll() is not None:
         return
-    print(f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Stopping {label}...")
+    vaoforce_log(f"Stopping {label}...")
     try:
         os.killpg(proc.pid, signal.SIGTERM)
         proc.wait(timeout=8)
@@ -99,59 +156,54 @@ def main():
     try:
         check_required_ports()
         # 1. start proxy process
-        print(
-            f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Starting proxy process..."
-        )
-        proxy_env = {"VAF_API_KEY": os.getenv("VAF_API_KEY") or ""}
+        vaoforce_log("Starting proxy process...")
+        proxy_env = {"VAOFORCE_API_KEY": os.getenv("VAOFORCE_API_KEY") or ""}
         proxy_proc = start_process(
             ["python3", "-u", "llm_proxy.py"], PROXY_LOG_FILE, env_overrides=proxy_env
         )
         processes.append(proxy_proc)
-        print(
-            f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Proxy process started"
-        )
+        vaoforce_log(f"Proxy process started. Log: {PROXY_LOG_FILE}")
 
         # 2. start hermes process
-        print(
-            f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Starting hermes process..."
-        )
+        vaoforce_log("Starting hermes process...")
         hermes_env = {"HERMES_ENABLE_PROJECT_PLUGINS": "true"}
         hermes_proc = start_process(
             ["hermes", "gateway"], HERMES_LOG_FILE, env_overrides=hermes_env
         )
         processes.append(hermes_proc)
-        print(
-            f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Hermes process started."
-        )
+        vaoforce_log(f"Hermes process started. Log: {HERMES_LOG_FILE}")
         # 3. start server process
-        print(
-            f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Starting server process..."
-        )
+        vaoforce_log("Starting server.py process...")
         server_proc = start_process(
             ["python3", "-u", "main.py"],
             SERVER_LOG_FILE,
         )
         processes.append(server_proc)
-        print(
-            f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Server process started."
-        )
+        vaoforce_log(f"server.py process started. Log: {SERVER_LOG_FILE}")
+        log_followers = [
+            LogFollower("proxy", PROXY_LOG_FILE),
+            LogFollower("hermes", HERMES_LOG_FILE),
+            LogFollower("server.py", SERVER_LOG_FILE),
+        ]
         # wait for any child process to exit
         exit_codes = [None] * len(processes)
         while True:
-            print(
-                f"[VAF][{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Watching dog is guarding the processes..."
-            )
+            for follower in log_followers:
+                follower.emit_new_lines()
+
             for idx, proc in enumerate(processes):
                 ret = proc.poll()
                 if ret is not None:
+                    for follower in log_followers:
+                        follower.emit_new_lines()
                     exit_codes[idx] = ret
                     raise RuntimeError(
                         f"Process {idx} ({proc.args}) exited with code {ret}"
                     )
-            time.sleep(5)
+            time.sleep(LOG_TAIL_INTERVAL_SECONDS)
 
     except (KeyboardInterrupt, RuntimeError) as e:
-        print(f"Exiting: {e}")
+        vaoforce_log(f"Exiting: {e}")
     finally:
         # clean up all service processes
         for idx, proc in reversed(list(enumerate(processes))):
@@ -162,6 +214,6 @@ def main():
 
 
 if __name__ == "__main__":
-    if not os.getenv("VAF_HOME"):
-        raise RuntimeError("VAF_HOME is not set, install VAF first")
+    if not os.getenv("VAOFORCE_HOME"):
+        raise RuntimeError("VAOFORCE_HOME is not set, install VAOForce first")
     main()

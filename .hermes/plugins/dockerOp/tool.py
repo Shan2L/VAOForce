@@ -5,10 +5,12 @@ import os
 from datetime import datetime
 
 DATETIME_STR = datetime.now().strftime("%Y%m%d_%H%M%S")
-VAF_HOME = os.getenv("VAF_HOME", os.path.join(os.environ["HOME"], ".vaf"))
+VAOFORCE_HOME = os.getenv(
+    "VAOFORCE_HOME", os.path.join(os.environ["HOME"], ".vaoforce")
+)
 WORKDIR_MOUNT = {
-    "source": f"{VAF_HOME}/workdirs/VAF_{DATETIME_STR}",
-    "target": "/app/VAF/workdir",
+    "source": f"{VAOFORCE_HOME}/workdirs/VAOFORCE_{DATETIME_STR}",
+    "target": "/app/VAOForce/workdir",
 }
 
 
@@ -251,7 +253,7 @@ def get_default_container_params_tool(params, **kwargs):
                 f"{WORKDIR_MOUNT['source']} -> {WORKDIR_MOUNT['target']} mount "
                 "should normally be kept so commands run inside the container can "
                 "persist business output files back to the host. This workdir is "
-                "separate from VAF's own log directory."
+                "separate from VAOForce's own log directory."
             ),
         }
     )

@@ -8,7 +8,11 @@ import time
 import uuid
 import requests
 
-from vaf_common.docker_runtime import container_exec_async, container_pid_status
+from vaoforce_common.docker_runtime import (
+    container_exec_async,
+    container_pid_status,
+    container_terminate_pid,
+)
 from torchProf.example_config import (
     BENCH_SERVE_DEFAULT_CONFIG,
     PROFILER_DEFAULT_CONFIG,
@@ -112,8 +116,10 @@ def wait_port_ready(port: int, timeout: int = 1800) -> bool:
 
 
 def workflow_dir() -> str:
-    vaf_home = os.getenv("VAF_HOME") or os.path.join(os.environ["HOME"], ".vaf")
-    path = os.path.join(vaf_home, "logs", "vllmBench_workflows")
+    vaoforce_home = os.getenv("VAOFORCE_HOME") or os.path.join(
+        os.environ["HOME"], ".vaoforce"
+    )
+    path = os.path.join(vaoforce_home, "logs", "vllmBench_workflows")
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -265,6 +271,64 @@ def validate_confirmation(params: dict) -> str | None:
     return None
 
 
+def build_stop_vllm_next_action(status: dict, stop_tool_name: str) -> dict | None:
+    if (
+        status.get("stop_vllm_prompted")
+        or not status.get("serve_pid")
+        or not status.get("container_name")
+    ):
+        return None
+    if status.get("stage") not in ("completed", "profile_stopped"):
+        return None
+    container_name = status["container_name"]
+    serve_pid = status["serve_pid"]
+    serve_port = status.get("serve_port")
+    summary = (
+        f"Torch profiling workflow {status.get('workflow_id')} has completed. "
+        f"vLLM serve is still running in container {container_name} "
+        f"with PID {serve_pid}"
+        + (f" on port {serve_port}" if serve_port else "")
+        + ". Stop this vLLM serve process now?"
+    )
+    return {
+        "type": "confirmation",
+        "tool_name": stop_tool_name,
+        "summary": summary,
+        "parameters": {
+            "container_name": container_name,
+            "pid": serve_pid,
+            "timeout_seconds": 8,
+        },
+        "instructions": (
+            "Show a VAOForce confirmation card to the user asking whether to stop the "
+            "vLLM serve process. Only call the stop tool if the user confirms."
+        ),
+    }
+
+
+def stop_torch_profile_vllm_serve_tool(params, **kwargs):
+    del kwargs
+    validation_error = validate_confirmation(params)
+    if validation_error:
+        return validation_error
+    try:
+        container_name = params["container_name"]
+        pid = params["pid"]
+    except KeyError as exc:
+        return json.dumps(
+            {"success": False, "error": f"Missing required parameter: {exc.args[0]}"}
+        )
+    try:
+        result = container_terminate_pid(
+            container_name=container_name,
+            pid=pid,
+            timeout_seconds=int(params.get("timeout_seconds") or 8),
+        )
+        return json.dumps({"success": True, **result})
+    except RuntimeError as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+
+
 def vllm_torch_profiling_tool(params, **kwargs):
     del kwargs
     validation_error = validate_confirmation(params)
@@ -295,8 +359,8 @@ def vllm_torch_profiling_tool(params, **kwargs):
     serve_args = build_args(serve_cfg)
     bench_args = build_args(bench_cfg)
     profiler_args = build_profiler_args(profiler_cfg)
-    serve_log_file = os.path.join(log_dir, "VAF_serve.log")
-    bench_log_file = os.path.join(log_dir, "VAF_bench.log")
+    serve_log_file = os.path.join(log_dir, "VAOFORCE_serve.log")
+    bench_log_file = os.path.join(log_dir, "VAOFORCE_bench.log")
 
     workflow_id = f"vllmbench-{uuid.uuid4().hex[:12]}"
     status_file = os.path.join(workflow_dir(), f"{workflow_id}.status.json")
@@ -336,7 +400,20 @@ def poll_vllm_job(params, **kwargs):
     if params.get("status_file"):
         try:
             with open(params["status_file"], "r", encoding="utf-8") as f:
-                return json.dumps({"success": True, "workflow_status": json.load(f)})
+                status = json.load(f)
+            next_action = build_stop_vllm_next_action(
+                status, "stop_torch_profile_vllm_serve"
+            )
+            if next_action:
+                status["stop_vllm_prompted"] = True
+                write_status(params["status_file"], status)
+            return json.dumps(
+                {
+                    "success": True,
+                    "workflow_status": status,
+                    "next_action": next_action,
+                }
+            )
         except OSError as exc:
             return json.dumps({"success": False, "error": str(exc)})
 

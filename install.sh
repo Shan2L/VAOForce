@@ -46,15 +46,23 @@ resolve_hermes_python() {
 HERMES_PYTHON_PATH="$(resolve_hermes_python)"
 uv pip install docker --python "$HERMES_PYTHON_PATH"
 
-mkdir -p "$HOME/.vaf"
-
-if ! grep -q "export VAF_HOME=$HOME/.vaf" ~/.bashrc; then
-    echo "export VAF_HOME=$HOME/.vaf" >> ~/.bashrc
+# Optional: install TraceLens into Hermes' Python environment for host-side
+# TraceLens analysis orchestration. GPU hardware microbenchmarks should run in
+# the target Docker container instead, because they depend on that container's
+# ROCm/PyTorch/Triton runtime and GPU visibility.
+if [[ "${VAOFORCE_INSTALL_TRACELENS:-0}" == "1" ]]; then
+    uv pip install "git+https://github.com/AMD-AGI/TraceLens.git" --python "$HERMES_PYTHON_PATH"
 fi
 
-export VAF_HOME="$HOME/.vaf"
+mkdir -p "$HOME/.vaoforce"
 
-if [[ "${VAF_BOOTSTRAP_HERMES_CONFIG:-1}" == "1" ]]; then
+if ! grep -q "export VAOFORCE_HOME=$HOME/.vaoforce" ~/.bashrc; then
+    echo "export VAOFORCE_HOME=$HOME/.vaoforce" >> ~/.bashrc
+fi
+
+export VAOFORCE_HOME="$HOME/.vaoforce"
+
+if [[ "${VAOFORCE_BOOTSTRAP_HERMES_CONFIG:-1}" == "1" ]]; then
     uv run python scripts/bootstrap_hermes_config.py --force
 fi
 

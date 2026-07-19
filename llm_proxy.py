@@ -12,7 +12,7 @@ DEFAULT_BASE_URL = "https://llm-api.amd.com/OpenAI"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 4000
 DEFAULT_API_VERSION = "preview"
-RUNTIME_CALLBACK_MODULE_NAME = "vaf_proxy_gpt55_runtime_callback"
+RUNTIME_CALLBACK_MODULE_NAME = "vaoforce_proxy_gpt55_runtime_callback"
 RUNTIME_CALLBACK_INSTANCE_NAME = "gpt55_max_tokens_compat"
 RUNTIME_CALLBACK_REF = (
     f"{RUNTIME_CALLBACK_MODULE_NAME}.{RUNTIME_CALLBACK_INSTANCE_NAME}"
@@ -33,8 +33,8 @@ def validate_base_url(value: str) -> str:
 def get_runtime_dir() -> Path:
     return Path(
         os.getenv(
-            "VAF_PROXY_RUNTIME_DIR",
-            f"{os.getenv('HOME')}/.vaf/proxy_runtime",
+            "VAOFORCE_PROXY_RUNTIME_DIR",
+            f"{os.getenv('HOME')}/.vaoforce/proxy_runtime",
         )
     )
 
@@ -197,18 +197,18 @@ def start_litellm(
 
 
 def main() -> int:
-    host = os.getenv("VAF_PROXY_HOST", DEFAULT_HOST)
-    port = int(os.getenv("VAF_PROXY_PORT", str(DEFAULT_PORT)))
-    base_url = os.getenv("VAF_PROXY_BASE_URL", DEFAULT_BASE_URL)
-    api_key = os.getenv("VAF_API_KEY", None)
-    api_version = os.getenv("VAF_PROXY_API_VERSION", DEFAULT_API_VERSION)
-    user = os.getenv("VAF_PROXY_USER", os.getenv("USER", ""))
+    host = os.getenv("VAOFORCE_PROXY_HOST", DEFAULT_HOST)
+    port = int(os.getenv("VAOFORCE_PROXY_PORT", str(DEFAULT_PORT)))
+    base_url = os.getenv("VAOFORCE_PROXY_BASE_URL", DEFAULT_BASE_URL)
+    api_key = os.getenv("VAOFORCE_API_KEY", None)
+    api_version = os.getenv("VAOFORCE_PROXY_API_VERSION", DEFAULT_API_VERSION)
+    user = os.getenv("VAOFORCE_PROXY_USER", os.getenv("USER", ""))
     runtime_dir = get_runtime_dir()
 
     if api_key is None:
-        raise RuntimeError("VAF_API_KEY is not set")
+        raise RuntimeError("VAOFORCE_API_KEY is not set")
     if not user:
-        raise RuntimeError("VAF_PROXY_USER is not set")
+        raise RuntimeError("VAOFORCE_PROXY_USER is not set")
 
     try:
         runtime_path = write_runtime_files(
