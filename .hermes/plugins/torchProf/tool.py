@@ -7,12 +7,14 @@ import socket
 import time
 import uuid
 import requests
+from pathlib import Path
 
 from vaoforce_common.docker_runtime import (
     container_exec_async,
     container_pid_status,
     container_terminate_pid,
 )
+from vaoforce_common import vaoforce_workspace
 from torchProf.example_config import (
     BENCH_SERVE_DEFAULT_CONFIG,
     PROFILER_DEFAULT_CONFIG,
@@ -116,12 +118,52 @@ def wait_port_ready(port: int, timeout: int = 1800) -> bool:
 
 
 def workflow_dir() -> str:
-    vaoforce_home = os.getenv("VAOFORCE_HOME") or os.path.join(
-        os.environ["HOME"], ".vaoforce"
-    )
-    path = os.path.join(vaoforce_home, "logs", "vllmBench_workflows")
+    path = os.path.join(str(vaoforce_workspace()), "logs", "vllmBench_workflows")
     os.makedirs(path, exist_ok=True)
     return path
+
+
+def active_project_code() -> str | None:
+    try:
+        from ProjectMgr.tool import get_active_project
+
+        payload = json.loads(get_active_project({}))
+        project = payload.get("active_project")
+        return project.get("code") if project else None
+    except Exception:
+        return None
+
+
+def record_project_step_best_effort(
+    *,
+    step_id: str,
+    title: str,
+    status: str,
+    summary: str,
+    details: str,
+    artifacts: list[dict] | None = None,
+    tool_refs: list[dict] | None = None,
+) -> None:
+    code = active_project_code()
+    if not code:
+        return
+    try:
+        from ProjectMgr.tool import record_project_step
+
+        record_project_step(
+            {
+                "code": code,
+                "step_id": step_id,
+                "title": title,
+                "status": status,
+                "summary": summary,
+                "details": details,
+                "artifacts": artifacts or [],
+                "tool_refs": tool_refs or [],
+            }
+        )
+    except Exception:
+        return
 
 
 def write_status(path: str, payload: dict):
@@ -129,6 +171,121 @@ def write_status(path: str, payload: dict):
     with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
     os.replace(tmp_path, path)
+
+
+def extract_benchmark_rows(text: str) -> list[tuple[str, str, str]]:
+    in_result_block = False
+    current_section = "Summary"
+    rows = []
+    for raw_line in (text or "").splitlines():
+        line = raw_line.strip()
+        if line == "============ Serving Benchmark Result ============":
+            in_result_block = True
+            continue
+        if not in_result_block:
+            continue
+        if line.startswith("==="):
+            break
+        if not line:
+            continue
+        if line.startswith("-") and line.endswith("-"):
+            current_section = line.strip("-").strip()
+            continue
+        if ":" not in line:
+            continue
+        metric, value = line.split(":", 1)
+        metric = metric.strip()
+        value = value.strip()
+        if metric and value:
+            rows.append((current_section, metric, value))
+    return rows
+
+
+def benchmark_markdown_table(rows: list[tuple[str, str, str]]) -> str:
+    if not rows:
+        return "Benchmark metrics were not found in the available log tail."
+    table = ["| Section | Metric | Value |", "|---|---|---|"]
+    previous_section = None
+    for section, metric, value in rows:
+        display_section = "" if section == previous_section else section
+        table.append(f"| {display_section} | {metric} | {value} |")
+        previous_section = section
+    return "\n".join(table)
+
+
+def profiler_trace_dir_from_args(profiler_args: str) -> str | None:
+    parts = shlex.split(profiler_args or "")
+    for index, part in enumerate(parts):
+        if part == "--profiler-config.torch_profiler_dir" and index + 1 < len(parts):
+            return parts[index + 1]
+        if part.startswith("--profiler-config.torch_profiler_dir="):
+            return part.split("=", 1)[1]
+    return None
+
+
+def render_torch_profile_report(status: dict, status_file: str) -> str:
+    workflow_id = status.get("workflow_id")
+    full_model_path = status.get("full_model_path") or "unknown"
+    bench_status = status.get("bench_status") or {}
+    rows = extract_benchmark_rows(bench_status.get("log_tail") or "")
+    trace_dir = profiler_trace_dir_from_args(status.get("profiler_args") or "")
+    lines = [
+        f"# vLLM Torch Profiling Report: `{workflow_id}`",
+        "",
+        "## Summary",
+        "",
+        f"- Status: `{status.get('stage')}`",
+        f"- Success: `{status.get('success')}`",
+        f"- Model: `{full_model_path}`",
+        f"- Container: `{status.get('container_name')}`",
+        f"- Serve port: `{status.get('serve_port')}`",
+        f"- Serve PID: `{status.get('serve_pid')}`",
+        f"- Benchmark PID: `{status.get('bench_pid')}`",
+        "",
+        "## Benchmark Metrics",
+        "",
+        benchmark_markdown_table(rows),
+        "",
+        "## Profiling Artifacts",
+        "",
+        f"- Status file: `{status_file}`",
+        f"- Torch profiler trace directory: `{trace_dir or 'unknown'}`",
+        f"- Serve log: `{status.get('serve_log_file')}`",
+        f"- Benchmark log: `{status.get('bench_log_file')}`",
+        "",
+        "## Profiler Configuration",
+        "",
+        f"`{status.get('profiler_args') or ''}`",
+        "",
+        "## Commands",
+        "",
+        "### Serve",
+        "",
+        "```bash",
+        status.get("serve_cmd") or "",
+        "```",
+        "",
+        "### Benchmark",
+        "",
+        "```bash",
+        status.get("bench_cmd") or "",
+        "```",
+        "",
+        "## Notes",
+        "",
+        "- This report is generated from the workflow status file and benchmark log tail.",
+        "- Use the profiler trace directory for Chrome trace / torch profiler inspection.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def write_torch_profile_report(status: dict, status_file: str) -> str:
+    workflow_id = status.get("workflow_id") or f"torch-profile-{uuid.uuid4().hex[:8]}"
+    report_path = Path(status_file).with_name(f"{workflow_id}_torch_profile_report.md")
+    report_path.write_text(
+        render_torch_profile_report(status, status_file), encoding="utf-8"
+    )
+    return str(report_path)
 
 
 def start_profile(container_name: str, serve_port: int):
@@ -172,6 +329,7 @@ def run_bench_serve(params: TorchProfilerParams):
         "stage": "starting_serve",
         "container_name": params.container_name,
         "serve_port": params.serve_port,
+        "full_model_path": params.full_model_path,
         "profiler_args": params.profiler_args,
         "serve_cmd": serve_cmd,
         "bench_cmd": bench_cmd,
@@ -306,6 +464,100 @@ def build_stop_vllm_next_action(status: dict, stop_tool_name: str) -> dict | Non
     }
 
 
+def project_status_for_torch_stage(stage: str, success: bool | None) -> str:
+    if success is False or stage in {"failed", "serve_ready_timeout"}:
+        return "blocked"
+    if stage in {"completed", "profile_stopped"}:
+        return "completed"
+    return "in_progress"
+
+
+def record_torch_poll_project_step(status: dict, status_file: str) -> None:
+    workflow_id = status.get("workflow_id")
+    if not workflow_id:
+        return
+    full_model_path = status.get("full_model_path") or "vLLM model"
+    model_name = os.path.basename(str(full_model_path).rstrip("/")) or "vLLM model"
+    stage = status.get("stage") or "unknown"
+    project_status = project_status_for_torch_stage(stage, status.get("success"))
+    bench_status = status.get("bench_status") or {}
+    completed = bench_status.get("completed")
+    summary = (
+        f"Torch profiling for {model_name} completed."
+        if project_status == "completed"
+        else f"Torch profiling for {model_name} is {stage}."
+    )
+    if project_status == "blocked":
+        summary = (
+            f"Torch profiling for {model_name} is blocked/failed at stage {stage}."
+        )
+    details = [
+        f"workflow_id={workflow_id}",
+        f"stage={stage}",
+        f"container={status.get('container_name')}",
+        f"serve_port={status.get('serve_port')}",
+        f"serve_pid={status.get('serve_pid')}",
+        f"bench_pid={status.get('bench_pid')}",
+    ]
+    if completed is not None:
+        details.append(f"bench_completed={completed}")
+    if status.get("error"):
+        details.append(f"error={status.get('error')}")
+
+    record_project_step_best_effort(
+        step_id=f"torch-prof-{workflow_id}",
+        title=f"{model_name} torch profiling",
+        status=project_status,
+        summary=summary,
+        details=", ".join(
+            part for part in details if part and not part.endswith("=None")
+        ),
+        artifacts=[
+            artifact
+            for artifact in [
+                {
+                    "path": status_file,
+                    "kind": "json",
+                    "description": "Torch profiling workflow status file",
+                },
+                {
+                    "path": status.get("serve_log_file"),
+                    "kind": "log",
+                    "description": "vLLM serve log inside mounted workdir",
+                },
+                {
+                    "path": status.get("bench_log_file"),
+                    "kind": "log",
+                    "description": "vLLM benchmark log inside mounted workdir",
+                },
+                {
+                    "path": status.get("report_path"),
+                    "kind": "markdown",
+                    "description": "vLLM torch profiling markdown report",
+                },
+                {
+                    "path": profiler_trace_dir_from_args(
+                        status.get("profiler_args") or ""
+                    ),
+                    "kind": "profile_dir",
+                    "description": "Torch profiler trace directory inside mounted workdir",
+                },
+            ]
+            if artifact.get("path")
+        ],
+        tool_refs=[
+            {
+                "tool": "poll_torch_profiling_job",
+                "workflow_id": workflow_id,
+                "container_name": status.get("container_name"),
+                "stage": stage,
+                "serve_pid": status.get("serve_pid"),
+                "bench_pid": status.get("bench_pid"),
+            }
+        ],
+    )
+
+
 def stop_torch_profile_vllm_serve_tool(params, **kwargs):
     del kwargs
     validation_error = validate_confirmation(params)
@@ -380,6 +632,43 @@ def vllm_torch_profiling_tool(params, **kwargs):
     process = multiprocessing.Process(target=run_bench_serve, args=(workflow_params,))
     process.start()
 
+    record_project_step_best_effort(
+        step_id=f"torch-prof-{workflow_id}",
+        title=f"{model_name} torch profiling",
+        status="in_progress",
+        summary=f"Started torch profiling workflow for {model_name}.",
+        details=(
+            f"Container {container_name}, model {full_model_path}, serve port {serve_port}. "
+            f"workflow_id={workflow_id}, workflow_pid={process.pid}."
+        ),
+        artifacts=[
+            {
+                "path": status_file,
+                "kind": "json",
+                "description": "Torch profiling workflow status file",
+            },
+            {
+                "path": serve_log_file,
+                "kind": "log",
+                "description": "vLLM serve log inside mounted workdir",
+            },
+            {
+                "path": bench_log_file,
+                "kind": "log",
+                "description": "vLLM benchmark log inside mounted workdir",
+            },
+        ],
+        tool_refs=[
+            {
+                "tool": "vllm_torch_profiling",
+                "workflow_id": workflow_id,
+                "workflow_pid": process.pid,
+                "container_name": container_name,
+                "status_file": status_file,
+            }
+        ],
+    )
+
     return json.dumps(
         {
             "success": True,
@@ -401,17 +690,32 @@ def poll_vllm_job(params, **kwargs):
         try:
             with open(params["status_file"], "r", encoding="utf-8") as f:
                 status = json.load(f)
+            report_path = None
+            markdown_report = None
+            if status.get("stage") in {
+                "completed",
+                "profile_stopped",
+                "failed",
+                "serve_ready_timeout",
+            }:
+                report_path = write_torch_profile_report(status, params["status_file"])
+                markdown_report = Path(report_path).read_text(encoding="utf-8")
+                status["report_path"] = report_path
             next_action = build_stop_vllm_next_action(
                 status, "stop_torch_profile_vllm_serve"
             )
             if next_action:
                 status["stop_vllm_prompted"] = True
+            if next_action or report_path:
                 write_status(params["status_file"], status)
+            record_torch_poll_project_step(status, params["status_file"])
             return json.dumps(
                 {
                     "success": True,
                     "workflow_status": status,
                     "next_action": next_action,
+                    "report_path": report_path,
+                    "markdown_report": markdown_report,
                 }
             )
         except OSError as exc:

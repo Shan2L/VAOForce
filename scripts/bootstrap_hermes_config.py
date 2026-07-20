@@ -71,6 +71,10 @@ plugins:
   - vllmBench
   - torchProf
   - traceLens
+  - codeScope
+  - kernelLab
+  - ProjectMgr
+  - tinyUtil
   disabled: []
 code_execution:
   timeout: 300

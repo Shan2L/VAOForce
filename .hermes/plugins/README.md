@@ -49,15 +49,15 @@ Use this flow:
 3. When showing `mounts`, point out the recommended workdir mount:
 
    ```text
-   ${VAOFORCE_HOME:-$HOME/.vaoforce}/workdirs/VAOFORCE_<timestamp> -> /app/VAOForce/workdir
+   <active ProjectMgr workspace, or ${VAOFORCE_HOME:-$HOME/.vaoforce}> -> /app/VAOForce/workdir
    ```
 
    Explain that this mount lets commands executed inside the container write
-   business output files to `/app/VAOForce/workdir`, while the files persist on the
-   host under `${VAOFORCE_HOME:-$HOME/.vaoforce}/workdirs/`. This is separate from VAOForce's
-   own logs directory, which is reserved for VAOForce runtime logs. Keep this mount
-   unless the user explicitly says they do not need persistent container
-   outputs.
+   business output files to `/app/VAOForce/workdir`, while the files persist on
+   the host under the current ProjectMgr workspace when a project is active. If
+   no project is active, the mount falls back to the default VAOForce workspace.
+   Keep this mount unless the user explicitly says they do not need persistent
+   container outputs.
 4. Ask the user what they want to change, and ask for the final
    `container_name`.
 5. Summarize the complete final parameters back to the user.

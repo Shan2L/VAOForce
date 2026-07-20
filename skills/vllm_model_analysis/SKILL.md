@@ -213,6 +213,10 @@ When a PyTorch profiler trace is available, use the TraceLens plugin:
 
 - `get_tracelens_analysis_example_config`
 - `recommend_tracelens_analysis_config`
+- `run_tracelens_perf_report`
+- `run_tracelens_multi_rank_collective_report`
+- `run_tracelens_compare_reports`
+- `poll_tracelens_cli_job`
 - `run_tracelens_trace_merge`
 - `poll_tracelens_trace_merge`
 - `run_tracelens_hardware_benchmark`
@@ -277,6 +281,20 @@ analysis.md
 
 Do not treat intermediate TraceLens files as the final answer unless the user
 asks for them.
+
+For Navi/Radeon-friendly TraceLens post-processing that does not depend on
+`rocprof-compute`, prefer:
+
+- `run_tracelens_perf_report` for Trace2Tree, TreePerf, NN Module View, and
+  roofline-style operator tables from PyTorch traces.
+- `run_tracelens_multi_rank_collective_report` for NCCL/RCCL latency, bandwidth,
+  skew, and multi-rank collective summaries.
+- `run_tracelens_compare_reports` for Trace Diff-style comparison between
+  existing TraceLens reports.
+- `run_tracelens_trace_merge` for Trace Fusion / Perfetto visualization.
+
+Event Replay is not exposed as a first-class tool until the selected operation
+and replay metadata are stable enough to generate a safe isolated repro.
 
 ## 9. Report Format
 

@@ -205,7 +205,7 @@ def main() -> int:
     user = os.getenv("VAOFORCE_PROXY_USER", os.getenv("USER", ""))
     runtime_dir = get_runtime_dir()
 
-    if api_key is None:
+    if not api_key:
         raise RuntimeError("VAOFORCE_API_KEY is not set")
     if not user:
         raise RuntimeError("VAOFORCE_PROXY_USER is not set")

@@ -143,7 +143,7 @@ RUN_TRACELENS_ANALYSIS_SCHEMA = {
             },
             "output_dir": {
                 "type": "string",
-                "description": "Host output directory for TraceLens analysis artifacts. Defaults under $VAOFORCE_HOME/tracelens_reports.",
+                "description": "Host output directory for TraceLens analysis artifacts. Defaults under the active ProjectMgr workspace when a project is active; otherwise under $VAOFORCE_HOME/tracelens_reports.",
             },
             "hermes_profile": {
                 "type": "string",
@@ -207,7 +207,7 @@ RUN_TRACELENS_TRACE_MERGE_SCHEMA = {
             },
             "output_dir": {
                 "type": "string",
-                "description": "Output directory for merge artifacts. Defaults under $VAOFORCE_HOME/tracelens_merged.",
+                "description": "Output directory for merge artifacts. Defaults under the active ProjectMgr workspace when a project is active; otherwise under $VAOFORCE_HOME/tracelens_merged.",
             },
             "output_path": {
                 "type": "string",
@@ -250,6 +250,160 @@ POLL_TRACELENS_TRACE_MERGE_SCHEMA = {
             "status_file": {
                 "type": "string",
                 "description": "TraceLens trace merge status JSON file.",
+            }
+        },
+        "required": ["status_file"],
+    },
+}
+
+
+RUN_TRACELENS_PERF_REPORT_SCHEMA = {
+    "name": "run_tracelens_perf_report",
+    "description": (
+        "Run direct TraceLens performance report generation for a PyTorch profiler trace. "
+        "This exposes Navi-suitable Trace2Tree, TreePerf, NN Module View, and roofline "
+        "CSV/XLSX outputs without running the full agentic analysis.md workflow."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "profile_json_path": {
+                "type": "string",
+                "description": "Path to a PyTorch profiler trace .json or .json.gz.",
+            },
+            "analysis_mode": {
+                "type": "string",
+                "enum": ["default", "inference"],
+                "default": "inference",
+                "description": "Use inference for vLLM/SGLang traces; default for generic PyTorch traces.",
+            },
+            "gpu_arch_json_path": {
+                "type": "string",
+                "description": "Optional measured arch JSON for roofline metrics.",
+            },
+            "capture_folder": {
+                "type": "string",
+                "description": "Optional graph capture folder for inference graph replay + capture traces.",
+            },
+            "output_dir": {"type": "string", "description": "Output directory."},
+            "output_csvs_dir": {
+                "type": "string",
+                "description": "Output CSV directory.",
+            },
+            "output_xlsx_path": {
+                "type": "string",
+                "description": "Output Excel report path.",
+            },
+            "enable_pseudo_ops": {"type": "boolean", "default": True},
+            "group_by_parent_module": {"type": "boolean", "default": True},
+            "include_call_stack": {"type": "boolean", "default": True},
+            "group_by_num_kernels": {"type": "boolean", "default": True},
+            "short_kernel_study": {"type": "boolean", "default": False},
+            "confirmed": {
+                "type": "boolean",
+                "description": "Must be true only after the user confirms generating the report.",
+            },
+            "confirmation_summary": {
+                "type": "string",
+                "description": "Complete report generation summary confirmed by the user.",
+            },
+        },
+        "required": ["profile_json_path", "confirmed", "confirmation_summary"],
+    },
+}
+
+
+RUN_TRACELENS_MULTI_RANK_COLLECTIVE_REPORT_SCHEMA = {
+    "name": "run_tracelens_multi_rank_collective_report",
+    "description": (
+        "Run TraceLens multi-rank NCCL/RCCL collective analysis for PyTorch traces. "
+        "Useful on Navi when torch profiler traces include collective events."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "trace_dir": {
+                "type": "string",
+                "description": "Directory containing rank trace files.",
+            },
+            "trace_pattern": {
+                "type": "string",
+                "description": "Template path with one * placeholder for rank.",
+            },
+            "trace_glob": {
+                "type": "string",
+                "description": "Glob pattern for rank traces.",
+            },
+            "world_size": {"type": "integer", "description": "Number of ranks."},
+            "rank_regex": {
+                "type": "string",
+                "description": "Regex used with trace_glob to extract rank id.",
+            },
+            "output_dir": {"type": "string", "description": "Output directory."},
+            "output_csvs_dir": {
+                "type": "string",
+                "description": "Output CSV directory.",
+            },
+            "output_xlsx_path": {
+                "type": "string",
+                "description": "Output Excel report path.",
+            },
+            "use_multiprocessing": {"type": "boolean", "default": False},
+            "max_workers": {"type": "integer"},
+            "gpus_per_node": {"type": "integer"},
+            "all2allv_heatmap": {"type": "boolean", "default": False},
+            "confirmed": {"type": "boolean"},
+            "confirmation_summary": {"type": "string"},
+        },
+        "required": ["world_size", "confirmed", "confirmation_summary"],
+    },
+}
+
+
+RUN_TRACELENS_COMPARE_REPORTS_SCHEMA = {
+    "name": "run_tracelens_compare_reports",
+    "description": (
+        "Compare two or more TraceLens performance reports (.xlsx or CSV report directories). "
+        "This exposes Trace Diff-style report comparison for optimization regressions."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "reports": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "TraceLens .xlsx files or per-sheet CSV directories to compare.",
+            },
+            "names": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Optional labels matching reports.",
+            },
+            "sheets": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Sheets to compare. Defaults to all.",
+            },
+            "output_dir": {"type": "string"},
+            "output_csvs_dir": {"type": "string"},
+            "output_xlsx_path": {"type": "string"},
+            "confirmed": {"type": "boolean"},
+            "confirmation_summary": {"type": "string"},
+        },
+        "required": ["reports", "confirmed", "confirmation_summary"],
+    },
+}
+
+
+POLL_TRACELENS_CLI_JOB_SCHEMA = {
+    "name": "poll_tracelens_cli_job",
+    "description": "Poll a background TraceLens CLI report job.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "status_file": {
+                "type": "string",
+                "description": "Status JSON returned by a TraceLens CLI job.",
             }
         },
         "required": ["status_file"],

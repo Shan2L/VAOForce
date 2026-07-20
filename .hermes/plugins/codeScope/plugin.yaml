@@ -1,0 +1,3 @@
+name: codeScope
+version: "0.1.0"
+description: Source analysis, operator indexing, and implementation lookup tools for VAOForce.

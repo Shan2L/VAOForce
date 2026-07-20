@@ -12,6 +12,7 @@ from vaoforce_common.docker_runtime import (
     container_pid_status,
     container_terminate_pid,
 )
+from vaoforce_common import vaoforce_workspace
 from vllmBench.example_config import (
     BENCH_SERVE_DEFAULT_CONFIG,
 )  # pyright: ignore[reportMissingImports]
@@ -71,10 +72,7 @@ def wait_port_ready(port: int, timeout: int = 1800) -> bool:
 
 
 def workflow_dir() -> str:
-    vaoforce_home = os.getenv("VAOFORCE_HOME") or os.path.join(
-        os.environ["HOME"], ".vaoforce"
-    )
-    path = os.path.join(vaoforce_home, "logs", "vllmBench_workflows")
+    path = os.path.join(str(vaoforce_workspace()), "logs", "vllmBench_workflows")
     os.makedirs(path, exist_ok=True)
     return path
 

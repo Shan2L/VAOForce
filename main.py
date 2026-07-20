@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import sys
 import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,11 +14,82 @@ from urllib.request import Request, urlopen
 
 APP_DIR = Path(__file__).resolve().parent
 PUBLIC_DIR = APP_DIR / "public"
+PLUGIN_DIR = APP_DIR / ".hermes" / "plugins"
+if str(PLUGIN_DIR) not in sys.path:
+    sys.path.insert(0, str(PLUGIN_DIR))
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
 DEFAULT_HERMES_BASE_URL = "http://127.0.0.1:8642/v1"
 DEFAULT_MODEL = "hermes-agent"
 DEFAULT_SESSION_ID = "vaoforce-web-chat"
+
+
+def vaoforce_home() -> Path:
+    return Path(os.getenv("VAOFORCE_HOME", Path.home() / ".vaoforce")).expanduser()
+
+
+def project_index_path() -> Path:
+    return vaoforce_home() / "projects" / "project_index.json"
+
+
+def tolerant_json_loads(text: str) -> dict[str, object]:
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        if "Extra data" not in str(exc):
+            raise
+        obj, _end = json.JSONDecoder().raw_decode(text)
+        return obj
+
+
+def get_active_project_snapshot() -> dict[str, object]:
+    path = project_index_path()
+    if not path.exists():
+        return {"success": True, "active_project": None}
+    try:
+        index = tolerant_json_loads(path.read_text(encoding="utf-8"))
+        active_uuid = index.get("active_uuid")
+        if not active_uuid:
+            return {"success": True, "active_project": None}
+        meta = (index.get("projects") or {}).get(active_uuid) or {}
+        record_path = meta.get("record_path")
+        if not record_path:
+            return {"success": True, "active_project": None}
+        project = tolerant_json_loads(
+            Path(str(record_path)).read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"success": False, "error": str(exc)}
+
+    steps = project.get("steps") or []
+    counts: dict[str, int] = {}
+    for step in steps:
+        status = str(step.get("status") or "planned")
+        counts[status] = counts.get(status, 0) + 1
+    current_step = next(
+        (
+            step
+            for step in reversed(steps)
+            if step.get("status") in {"in_progress", "blocked"}
+        ),
+        steps[-1] if steps else None,
+    )
+    return {
+        "success": True,
+        "active_project": {
+            "uuid": project.get("uuid"),
+            "code": project.get("code"),
+            "title": project.get("title"),
+            "goal": project.get("goal"),
+            "status": project.get("status"),
+            "workspace": project.get("workspace"),
+            "report_path": project.get("report_path"),
+            "updated_at": project.get("updated_at"),
+            "current_step": current_step,
+            "step_counts": counts,
+            "steps": steps[-8:],
+        },
+    }
 
 
 def get_hermes_base_url() -> str:
@@ -177,6 +249,9 @@ class VAOForceChatHandler(BaseHTTPRequestHandler):
         if request_path == "/api/status":
             self.handle_status()
             return
+        if request_path == "/api/project/active":
+            self.handle_active_project()
+            return
         if request_path.startswith("/public/"):
             self.send_file(PUBLIC_DIR / request_path.removeprefix("/public/"))
             return
@@ -196,6 +271,21 @@ class VAOForceChatHandler(BaseHTTPRequestHandler):
         if self.path == "/api/session/reset":
             self.handle_session_reset()
             return
+        if self.path == "/api/project/experience/feedback":
+            self.handle_experience_feedback()
+            return
+        if self.path == "/api/project/experience/recall":
+            self.handle_experience_recall()
+            return
+        if self.path == "/api/project/tool-event":
+            self.handle_project_tool_event()
+            return
+        if self.path == "/api/project/step":
+            self.handle_project_step()
+            return
+        if self.path == "/api/project/speak":
+            self.handle_project_speak()
+            return
         self.send_error(HTTPStatus.NOT_FOUND)
 
     def handle_status(self) -> None:
@@ -214,6 +304,93 @@ class VAOForceChatHandler(BaseHTTPRequestHandler):
             },
             status=HTTPStatus.OK,
         )
+
+    def handle_active_project(self) -> None:
+        payload = get_active_project_snapshot()
+        status = (
+            HTTPStatus.OK
+            if payload.get("success")
+            else HTTPStatus.INTERNAL_SERVER_ERROR
+        )
+        self.send_json(payload, status=status)
+
+    def handle_experience_feedback(self) -> None:
+        payload = self.read_json()
+        try:
+            from ProjectMgr.tool import rate_project_experience
+
+            result = json.loads(rate_project_experience(payload))
+            status = HTTPStatus.OK if result.get("success") else HTTPStatus.BAD_REQUEST
+            self.send_json(result, status=status)
+        except Exception as exc:
+            self.send_json(
+                {"success": False, "error": str(exc)},
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+
+    def handle_experience_recall(self) -> None:
+        payload = self.read_json()
+        try:
+            from ProjectMgr.tool import recall_project_experience
+
+            result = json.loads(recall_project_experience(payload))
+            status = HTTPStatus.OK if result.get("success") else HTTPStatus.BAD_REQUEST
+            self.send_json(result, status=status)
+        except Exception as exc:
+            self.send_json(
+                {"success": False, "error": str(exc)},
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+
+    def handle_project_tool_event(self) -> None:
+        payload = self.read_json()
+        try:
+            from ProjectMgr.tool import record_project_tool_event
+
+            result = json.loads(record_project_tool_event(payload))
+            status = HTTPStatus.OK if result.get("success") else HTTPStatus.BAD_REQUEST
+            self.send_json(result, status=status)
+        except Exception as exc:
+            self.send_json(
+                {"success": False, "error": str(exc)},
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+
+    def handle_project_step(self) -> None:
+        payload = self.read_json()
+        try:
+            from ProjectMgr.tool import get_active_project, record_project_step
+
+            if not payload.get("code"):
+                active = json.loads(get_active_project({})).get("active_project")
+                if not active:
+                    self.send_json(
+                        {"success": True, "skipped": True}, status=HTTPStatus.OK
+                    )
+                    return
+                payload["code"] = active["code"]
+            result = json.loads(record_project_step(payload))
+            status = HTTPStatus.OK if result.get("success") else HTTPStatus.BAD_REQUEST
+            self.send_json(result, status=status)
+        except Exception as exc:
+            self.send_json(
+                {"success": False, "error": str(exc)},
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+
+    def handle_project_speak(self) -> None:
+        payload = self.read_json()
+        try:
+            from ProjectMgr.tool import speak_to_project_manager
+
+            result = json.loads(speak_to_project_manager(payload))
+            status = HTTPStatus.OK if result.get("success") else HTTPStatus.BAD_REQUEST
+            self.send_json(result, status=status)
+        except Exception as exc:
+            self.send_json(
+                {"success": False, "error": str(exc)},
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
 
     def handle_chat(self) -> None:
         payload = self.read_json()
@@ -421,6 +598,7 @@ class VAOForceChatHandler(BaseHTTPRequestHandler):
         )
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)

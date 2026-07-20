@@ -16,10 +16,11 @@ from vaoforce_common.docker_runtime import (
     container_pid_status,
     get_docker_client,
 )
+from vaoforce_common import vaoforce_workspace
 
 
 def vaoforce_home() -> Path:
-    return Path(os.getenv("VAOFORCE_HOME") or Path.home() / ".vaoforce")
+    return vaoforce_workspace()
 
 
 def workflow_root() -> Path:
@@ -1082,6 +1083,331 @@ def poll_tracelens_trace_merge(params, **kwargs):
     )
     write_status(status_file, status)
     return json.dumps({"success": True, "workflow_status": status})
+
+
+def start_tracelens_cli_job(
+    *,
+    workflow_prefix: str,
+    cmd: list[str],
+    output_dir: Path,
+    status_extra: dict | None = None,
+) -> str:
+    workflow_id = f"{workflow_prefix}-{uuid.uuid4().hex[:12]}"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    status_file = workflow_root() / f"{workflow_id}.status.json"
+    log_file = workflow_root() / f"{workflow_id}.log"
+    status = {
+        "success": True,
+        "workflow_id": workflow_id,
+        "stage": "running",
+        "cmd": cmd,
+        "output_dir": str(output_dir),
+        "log_file": str(log_file),
+        "updated_at": time.time(),
+    }
+    if status_extra:
+        status.update(status_extra)
+    write_status(status_file, status)
+    with log_file.open("a", encoding="utf-8") as handle:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(output_dir),
+            stdout=handle,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            env={**os.environ, "HERMES_ENABLE_PROJECT_PLUGINS": "true"},
+        )
+    status.update({"pid": proc.pid, "updated_at": time.time()})
+    write_status(status_file, status)
+    return json.dumps(
+        {
+            "success": True,
+            "workflow_id": workflow_id,
+            "pid": proc.pid,
+            "status_file": str(status_file),
+            "output_dir": str(output_dir),
+            "log_file": str(log_file),
+            **(status_extra or {}),
+        }
+    )
+
+
+def collect_output_files(output_dir: Path) -> list[str]:
+    if not output_dir.exists():
+        return []
+    suffixes = {".csv", ".xlsx", ".json", ".json.gz", ".md", ".png", ".svg", ".pdf"}
+    return sorted(
+        str(path)
+        for path in output_dir.rglob("*")
+        if path.is_file()
+        and (path.suffix in suffixes or str(path).endswith(".json.gz"))
+    )
+
+
+def poll_tracelens_cli_job(params, **kwargs):
+    del kwargs
+    try:
+        status_file = Path(params["status_file"])
+    except KeyError:
+        return json.dumps(
+            {"success": False, "error": "Missing required parameter: status_file"}
+        )
+    try:
+        status = read_status(status_file)
+    except OSError as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+    pid = status.get("pid")
+    running = bool(pid and process_running(int(pid)))
+    output_dir = Path(status.get("output_dir", ""))
+    completed = not running
+    status.update(
+        {
+            "stage": "completed" if completed else "running",
+            "running": running,
+            "completed": completed,
+            "output_files": (
+                collect_output_files(output_dir)
+                if completed
+                else status.get("output_files", [])
+            ),
+            "updated_at": time.time(),
+        }
+    )
+    write_status(status_file, status)
+    return json.dumps({"success": True, "workflow_status": status})
+
+
+def require_confirmed(params: dict, action: str) -> str | None:
+    if params.get("confirmed") is not True:
+        return f"Refusing to run {action} before explicit user confirmation."
+    if not params.get("confirmation_summary"):
+        return f"Missing confirmation_summary for confirmed {action}."
+    return None
+
+
+def run_tracelens_perf_report(params, **kwargs):
+    del kwargs
+    error = require_confirmed(params, "TraceLens performance report")
+    if error:
+        return json.dumps({"success": False, "error": error})
+    if not tracelens_available():
+        return json.dumps(
+            {
+                "success": False,
+                "error": "TraceLens is not installed in the Hermes Python environment. Run: VAOFORCE_INSTALL_TRACELENS=1 bash install.sh",
+            }
+        )
+    try:
+        profile_json_path = params["profile_json_path"]
+    except KeyError:
+        return json.dumps(
+            {"success": False, "error": "Missing required parameter: profile_json_path"}
+        )
+    if not Path(profile_json_path).exists():
+        return json.dumps(
+            {
+                "success": False,
+                "error": f"profile_json_path does not exist: {profile_json_path}",
+            }
+        )
+
+    analysis_mode = params.get("analysis_mode") or "inference"
+    output_dir = Path(
+        params.get("output_dir")
+        or (vaoforce_home() / "tracelens_reports" / f"perf-{uuid.uuid4().hex[:8]}")
+    )
+    output_csvs_dir = Path(
+        params.get("output_csvs_dir") or (output_dir / "perf_report_csvs")
+    )
+    output_xlsx_path = (
+        Path(params["output_xlsx_path"])
+        if params.get("output_xlsx_path")
+        else output_dir / "perf_report.xlsx"
+    )
+    cmd = [
+        (
+            "TraceLens_generate_perf_report_pytorch_inference"
+            if analysis_mode == "inference"
+            else "TraceLens_generate_perf_report_pytorch"
+        ),
+        "--profile_json_path",
+        str(profile_json_path),
+        "--output_csvs_dir",
+        str(output_csvs_dir),
+        "--output_xlsx_path",
+        str(output_xlsx_path),
+    ]
+    if params.get("gpu_arch_json_path"):
+        cmd.extend(["--gpu_arch_json_path", str(params["gpu_arch_json_path"])])
+    if params.get("capture_folder"):
+        cmd.extend(["--capture_folder", str(params["capture_folder"])])
+    if params.get("enable_pseudo_ops", True):
+        cmd.append("--enable_pseudo_ops")
+    if params.get("group_by_parent_module", True) and analysis_mode == "inference":
+        cmd.append("--group_by_parent_module")
+    if params.get("include_call_stack", True):
+        cmd.append("--include_call_stack")
+    if params.get("group_by_num_kernels", True) and analysis_mode == "inference":
+        cmd.append("--group_by_num_kernels")
+    if params.get("short_kernel_study"):
+        cmd.append("--short_kernel_study")
+    return start_tracelens_cli_job(
+        workflow_prefix="tracelens-perf",
+        cmd=cmd,
+        output_dir=output_dir,
+        status_extra={
+            "profile_json_path": str(profile_json_path),
+            "output_csvs_dir": str(output_csvs_dir),
+            "output_xlsx_path": str(output_xlsx_path),
+            "analysis_mode": analysis_mode,
+            "features": ["Trace2Tree", "TreePerf", "NN Module View", "Roofline"],
+        },
+    )
+
+
+def run_tracelens_multi_rank_collective_report(params, **kwargs):
+    del kwargs
+    error = require_confirmed(params, "TraceLens multi-rank collective report")
+    if error:
+        return json.dumps({"success": False, "error": error})
+    if not tracelens_available():
+        return json.dumps(
+            {
+                "success": False,
+                "error": "TraceLens is not installed in the Hermes Python environment. Run: VAOFORCE_INSTALL_TRACELENS=1 bash install.sh",
+            }
+        )
+    world_size = params.get("world_size")
+    if not world_size:
+        return json.dumps(
+            {"success": False, "error": "Missing required parameter: world_size"}
+        )
+    inputs = [
+        bool(params.get("trace_dir")),
+        bool(params.get("trace_pattern")),
+        bool(params.get("trace_glob")),
+    ]
+    if sum(inputs) != 1:
+        return json.dumps(
+            {
+                "success": False,
+                "error": "Provide exactly one of trace_dir, trace_pattern, or trace_glob.",
+            }
+        )
+    output_dir = Path(
+        params.get("output_dir")
+        or (
+            vaoforce_home() / "tracelens_reports" / f"collective-{uuid.uuid4().hex[:8]}"
+        )
+    )
+    output_csvs_dir = Path(
+        params.get("output_csvs_dir") or (output_dir / "collective_csvs")
+    )
+    output_xlsx_path = (
+        Path(params["output_xlsx_path"])
+        if params.get("output_xlsx_path")
+        else output_dir / "collective_report.xlsx"
+    )
+    cmd = ["TraceLens_generate_multi_rank_collective_report_pytorch"]
+    if params.get("trace_dir"):
+        cmd.extend(["--trace_dir", str(params["trace_dir"])])
+    if params.get("trace_pattern"):
+        cmd.extend(["--trace_pattern", str(params["trace_pattern"])])
+    if params.get("trace_glob"):
+        cmd.extend(["--trace_glob", str(params["trace_glob"])])
+    cmd.extend(
+        [
+            "--world_size",
+            str(world_size),
+            "--output_csvs_dir",
+            str(output_csvs_dir),
+            "--output_xlsx_path",
+            str(output_xlsx_path),
+        ]
+    )
+    if params.get("rank_regex"):
+        cmd.extend(["--rank_regex", str(params["rank_regex"])])
+    if params.get("use_multiprocessing"):
+        cmd.append("--use_multiprocessing")
+    if params.get("max_workers"):
+        cmd.extend(["--max_workers", str(params["max_workers"])])
+    if params.get("gpus_per_node"):
+        cmd.extend(["--gpus_per_node", str(params["gpus_per_node"])])
+    if params.get("all2allv_heatmap"):
+        cmd.append("--all2allv_heatmap")
+    return start_tracelens_cli_job(
+        workflow_prefix="tracelens-collective",
+        cmd=cmd,
+        output_dir=output_dir,
+        status_extra={
+            "output_csvs_dir": str(output_csvs_dir),
+            "output_xlsx_path": str(output_xlsx_path),
+            "world_size": int(world_size),
+            "features": ["NCCL Analyser"],
+        },
+    )
+
+
+def run_tracelens_compare_reports(params, **kwargs):
+    del kwargs
+    error = require_confirmed(params, "TraceLens report comparison")
+    if error:
+        return json.dumps({"success": False, "error": error})
+    if not tracelens_available():
+        return json.dumps(
+            {
+                "success": False,
+                "error": "TraceLens is not installed in the Hermes Python environment. Run: VAOFORCE_INSTALL_TRACELENS=1 bash install.sh",
+            }
+        )
+    reports = params.get("reports")
+    if not isinstance(reports, list) or len(reports) < 2:
+        return json.dumps(
+            {
+                "success": False,
+                "error": "reports must contain at least two report files or CSV directories.",
+            }
+        )
+    missing = [report for report in reports if not Path(str(report)).exists()]
+    if missing:
+        return json.dumps(
+            {"success": False, "error": f"Report path(s) do not exist: {missing}"}
+        )
+    output_dir = Path(
+        params.get("output_dir")
+        or (vaoforce_home() / "tracelens_reports" / f"compare-{uuid.uuid4().hex[:8]}")
+    )
+    output_csvs_dir = Path(
+        params.get("output_csvs_dir") or (output_dir / "comparison_csvs")
+    )
+    output_xlsx_path = (
+        Path(params["output_xlsx_path"])
+        if params.get("output_xlsx_path")
+        else output_dir / "comparison.xlsx"
+    )
+    cmd = [
+        "TraceLens_compare_perf_reports_pytorch",
+        *[str(report) for report in reports],
+        "--output",
+        str(output_xlsx_path),
+        "--output_csvs_dir",
+        str(output_csvs_dir),
+    ]
+    if params.get("names"):
+        cmd.extend(["--names", *[str(name) for name in params["names"]]])
+    if params.get("sheets"):
+        cmd.extend(["--sheets", *[str(sheet) for sheet in params["sheets"]]])
+    return start_tracelens_cli_job(
+        workflow_prefix="tracelens-compare",
+        cmd=cmd,
+        output_dir=output_dir,
+        status_extra={
+            "reports": reports,
+            "output_csvs_dir": str(output_csvs_dir),
+            "output_xlsx_path": str(output_xlsx_path),
+            "features": ["Trace Diff"],
+        },
+    )
 
 
 def run_tracelens_hardware_benchmark(params, **kwargs):

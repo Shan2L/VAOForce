@@ -157,7 +157,13 @@ def main():
         check_required_ports()
         # 1. start proxy process
         vaoforce_log("Starting proxy process...")
-        proxy_env = {"VAOFORCE_API_KEY": os.getenv("VAOFORCE_API_KEY") or ""}
+        api_key = os.getenv("VAOFORCE_API_KEY")
+        if not api_key:
+            raise RuntimeError(
+                "VAOFORCE_API_KEY is not set. Start with: "
+                "VAOFORCE_API_KEY=<key> uv run python start.py"
+            )
+        proxy_env = {"VAOFORCE_API_KEY": api_key}
         proxy_proc = start_process(
             ["python3", "-u", "llm_proxy.py"], PROXY_LOG_FILE, env_overrides=proxy_env
         )

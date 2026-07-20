@@ -31,7 +31,7 @@ CREATE_DOCKER_CONTAINER_SCHEMA = {
             },
             "mounts": {
                 "type": "array",
-                "description": "Bind mounts to attach to the container. Show the user the recommended workdir mount from the defaults and explain it persists business outputs from /app/VAOForce/workdir back to the host under VAOFORCE_HOME/workdirs; remove it only if the user explicitly says they do not need persistent outputs. Ask the user for any additional source and target pairs.",
+                "description": "Bind mounts to attach to the container. Show the user the recommended workdir mount from the defaults and explain it persists business outputs from /app/VAOForce/workdir back to the active ProjectMgr workspace when a project is active, or to the default VAOForce workspace otherwise; remove it only if the user explicitly says they do not need persistent outputs. Ask the user for any additional source and target pairs.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -82,7 +82,7 @@ GET_DEFAULT_CONTAINER_PARAMS_SCHEMA = {
     "name": "get_default_container_params",
     "description": (
         "Return the recommended default Docker container parameters for the VAOForce ROCm/vLLM environment. "
-        "Use this to reduce user input. After receiving these defaults, show them to the user, explain the business workdir output mount, ask for container_name and any changes, then ask for explicit confirmation before creating the container."
+        "Use this to reduce user input. After receiving these defaults, show them to the user, explain the business workdir output mount points to the current ProjectMgr workspace when one is active, ask for container_name and any changes, then ask for explicit confirmation before creating the container."
     ),
     "parameters": {
         "type": "object",

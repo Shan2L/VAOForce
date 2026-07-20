@@ -1,27 +1,22 @@
 from docker.types import Ulimit
 import docker
+import copy
 import json
 import os
-from datetime import datetime
-
-DATETIME_STR = datetime.now().strftime("%Y%m%d_%H%M%S")
-VAOFORCE_HOME = os.getenv(
-    "VAOFORCE_HOME", os.path.join(os.environ["HOME"], ".vaoforce")
-)
-WORKDIR_MOUNT = {
-    "source": f"{VAOFORCE_HOME}/workdirs/VAOFORCE_{DATETIME_STR}",
-    "target": "/app/VAOForce/workdir",
-}
+from vaoforce_common import CONTAINER_WORKDIR, default_workdir_mount
 
 
 def ensure_default_workdir_mount(mounts: list[dict]) -> None:
+    current_mount = default_workdir_mount()
     for mount in mounts:
-        if mount.get("target") == WORKDIR_MOUNT["target"]:
+        if mount.get("target") == CONTAINER_WORKDIR:
             os.makedirs(mount["source"], exist_ok=True)
             return
+    os.makedirs(current_mount["source"], exist_ok=True)
+    mounts.append(current_mount)
 
 
-DEFAULT_CONTAINER_PARAMS = {
+BASE_CONTAINER_PARAMS = {
     "image_name": "mkmhub.amd.com/sw-cserocmopt-dev/release/wuxi_w7800/vllm0.16.0_pytorch2.9.1_rocm7.2",
     "image_tag": "20260311",
     "devices": [
@@ -37,7 +32,6 @@ DEFAULT_CONTAINER_PARAMS = {
             "source": "/home/nfs_share/huggingface/",
             "target": "/home/nfs_share/huggingface/",
         },
-        WORKDIR_MOUNT,
     ],
     "env_vars": {
         "VLLM_USE_TRITON_FLASH_ATTN": "1",
@@ -53,6 +47,12 @@ DEFAULT_CONTAINER_PARAMS = {
     "cmd": None,
     "entrypoint": None,
 }
+
+
+def default_container_params() -> dict:
+    params = copy.deepcopy(BASE_CONTAINER_PARAMS)
+    params["mounts"].append(default_workdir_mount())
+    return params
 
 
 class CreateDockerContainerConfig:
@@ -163,7 +163,7 @@ def create_docker_container(
 def get_workdir_mount_mapping(container):
     container.reload()
     for mount in container.attrs.get("Mounts", []):
-        if mount.get("Destination") == WORKDIR_MOUNT["target"]:
+        if mount.get("Destination") == CONTAINER_WORKDIR:
             return {
                 "source": mount.get("Source"),
                 "target": mount.get("Destination"),
@@ -228,11 +228,12 @@ def create_docker_container_tool(params, **kwargs):
     if workdir_mount:
         result["workdir_mount"] = workdir_mount
     else:
+        recommended_mount = default_workdir_mount()
         result["warnings"] = [
             (
-                f"No mount found for {WORKDIR_MOUNT['target']}. Business outputs "
+                f"No mount found for {CONTAINER_WORKDIR}. Business outputs "
                 "written inside the container may not persist to the host. "
-                f"Recommended mount: {WORKDIR_MOUNT['source']} -> {WORKDIR_MOUNT['target']}."
+                f"Recommended mount: {recommended_mount['source']} -> {recommended_mount['target']}."
             )
         ]
 
@@ -241,19 +242,22 @@ def create_docker_container_tool(params, **kwargs):
 
 def get_default_container_params_tool(params, **kwargs):
     del params, kwargs
+    defaults = default_container_params()
+    workdir_mount = defaults["mounts"][-1]
     return json.dumps(
         {
             "success": True,
-            "defaults": DEFAULT_CONTAINER_PARAMS,
+            "defaults": defaults,
             "instructions": (
                 "Show these defaults to the user, ask for the container_name, "
                 "ask whether any default should be changed, then summarize the "
                 "complete final parameters and wait for explicit confirmation "
                 "before calling create_docker_container. Explain that the "
-                f"{WORKDIR_MOUNT['source']} -> {WORKDIR_MOUNT['target']} mount "
+                f"{workdir_mount['source']} -> {workdir_mount['target']} mount "
                 "should normally be kept so commands run inside the container can "
                 "persist business output files back to the host. This workdir is "
-                "separate from VAOForce's own log directory."
+                "the active ProjectMgr workspace when a project is active; otherwise "
+                "it falls back to VAOForce's default workspace."
             ),
         }
     )
