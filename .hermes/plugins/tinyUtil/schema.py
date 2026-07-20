@@ -23,8 +23,8 @@ INSTALL_VLLM_FROM_SOURCE_IN_CONTAINER_SCHEMA = {
             },
             "source_dir": {
                 "type": "string",
-                "description": "Container path where vLLM source should live.",
-                "default": "/app/VAOForce/workdir/vllm-src",
+                "description": "Container path where vLLM source should live. Use /app/vllm; do not put vLLM source under /app/VAOForce/workdir, which is reserved for project logs/artifacts.",
+                "default": "/app/vllm",
             },
             "python_executable": {"type": "string", "default": "python3"},
             "max_jobs": {
@@ -64,9 +64,116 @@ POLL_VLLM_SOURCE_INSTALL_SCHEMA = {
         "properties": {
             "container_name": {"type": "string"},
             "pid": {"type": ["integer", "string"]},
+            "workflow_id": {"type": "string"},
+            "vllm_ref": {"type": "string"},
+            "source_dir": {"type": "string"},
             "log_file": {"type": "string"},
             "tail_lines": {"type": "integer", "default": 80},
         },
         "required": ["container_name", "pid"],
+    },
+}
+
+
+UNINSTALL_VLLM_IN_CONTAINER_SCHEMA = {
+    "name": "uninstall_vllm_in_container",
+    "description": (
+        "Uninstall vLLM from an existing Docker container with pip uninstall, and optionally "
+        "remove the vLLM source directory. This is a long-running asynchronous workflow."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "container_name": {
+                "type": "string",
+                "description": "Existing Docker container name.",
+            },
+            "source_dir": {
+                "type": "string",
+                "description": "Container path of the vLLM source checkout to remove. Default /app/vllm.",
+                "default": "/app/vllm",
+            },
+            "remove_source": {
+                "type": "boolean",
+                "description": "Remove source_dir after pip uninstall.",
+                "default": True,
+            },
+            "python_executable": {"type": "string", "default": "python3"},
+            "log_file": {
+                "type": "string",
+                "description": "Container log file path.",
+            },
+            "confirmed": {
+                "type": "boolean",
+                "description": "Must be true after the user confirms this will uninstall vLLM and may delete source files.",
+            },
+            "confirmation_summary": {"type": "string"},
+        },
+        "required": ["container_name", "confirmed", "confirmation_summary"],
+    },
+}
+
+
+POLL_VLLM_UNINSTALL_SCHEMA = {
+    "name": "poll_vllm_uninstall",
+    "description": "Poll a vLLM uninstall workflow running inside a container.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "container_name": {"type": "string"},
+            "pid": {"type": ["integer", "string"]},
+            "workflow_id": {"type": "string"},
+            "source_dir": {"type": "string"},
+            "log_file": {"type": "string"},
+            "tail_lines": {"type": "integer", "default": 80},
+        },
+        "required": ["container_name", "pid"],
+    },
+}
+
+
+PULL_DOCKER_IMAGE_SCHEMA = {
+    "name": "pull_docker_image",
+    "description": "Asynchronously pull a Docker image on the host and record progress in the active project.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "image_name": {
+                "type": "string",
+                "description": "Docker image repository/name without tag.",
+            },
+            "image_tag": {
+                "type": "string",
+                "description": "Docker image tag.",
+                "default": "latest",
+            },
+            "log_file": {
+                "type": "string",
+                "description": "Optional host log file path.",
+            },
+            "confirmed": {
+                "type": "boolean",
+                "description": "Must be true after user confirms pulling the image.",
+            },
+            "confirmation_summary": {"type": "string"},
+        },
+        "required": ["image_name", "confirmed", "confirmation_summary"],
+    },
+}
+
+
+POLL_DOCKER_IMAGE_PULL_SCHEMA = {
+    "name": "poll_docker_image_pull",
+    "description": "Poll a Docker image pull workflow running on the host.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "pid": {"type": ["integer", "string"]},
+            "workflow_id": {"type": "string"},
+            "image": {"type": "string"},
+            "log_file": {"type": "string"},
+            "tail_lines": {"type": "integer", "default": 80},
+        },
+        "required": ["pid"],
     },
 }

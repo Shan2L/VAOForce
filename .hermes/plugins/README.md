@@ -75,6 +75,26 @@ The final tool call must include:
 If the user does not explicitly confirm the full configuration, do not create
 the container.
 
+## ProjectMgr Usage Flow
+
+`ProjectMgr` owns project lifecycle, project card state, final reports, tool
+event audit, and reusable experience. There should be at most one active
+project.
+
+Rules:
+
+1. Use the frontend-injected project summary first.
+2. Do not call `get_project_progress_card` before every tool. Call it only when
+   the user asks about progress/history, before changing project state, or when
+   artifact details are missing from the summary.
+3. Record `record_project_step` only for phase-level starts, completions,
+   blockers, failures, and decisions. Low-level tool calls are automatically
+   audited as `tool_events` by the UI.
+4. When closing a project, send the returned `markdown_report` to the user.
+5. `close_project` consolidates reusable project lessons into ProjectMgr
+   experience. Recalled/used experiences should be rated by the user when the UI
+   requests feedback.
+
 ## vllmBench Usage Flow
 
 The `vllmBench` plugin owns the local vLLM serve + benchmark workflow for an
@@ -184,3 +204,28 @@ The final remove call must include:
   "confirmation_summary": "Remove container <name> with force=True, confirmed by the user."
 }
 ```
+
+## tinyUtil vLLM Source Install Flow
+
+`tinyUtil` contains small, confirmed container utility workflows.
+
+Current vLLM source tools:
+
+- `install_vllm_from_source_in_container`
+- `poll_vllm_source_install`
+- `uninstall_vllm_in_container`
+- `poll_vllm_uninstall`
+
+Use this flow:
+
+1. Ask for `container_name` and target `vllm_ref` tag/branch/commit.
+2. Use `/app/vllm` as `source_dir`. Do not place vLLM source under
+   `/app/VAOForce/workdir`; that mount is for project logs and artifacts.
+3. Show the confirmed summary before install/uninstall because the workflow
+   modifies the container Python environment and may delete source files.
+4. The install workflow runs `python use_existing_torch.py` to preserve the
+   container's existing PyTorch, installs local ROCm AMD SMI bindings when found
+   under `/opt/rocm/share/amd_smi`, installs build requirements, then runs
+   `python setup.py develop`.
+5. Poll the returned PID/log file. The tool writes running/completed/blocked
+   state to the active project card.

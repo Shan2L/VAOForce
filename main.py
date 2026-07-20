@@ -84,6 +84,7 @@ def get_active_project_snapshot() -> dict[str, object]:
             "status": project.get("status"),
             "workspace": project.get("workspace"),
             "report_path": project.get("report_path"),
+            "created_at": project.get("created_at"),
             "updated_at": project.get("updated_at"),
             "current_step": current_step,
             "step_counts": counts,

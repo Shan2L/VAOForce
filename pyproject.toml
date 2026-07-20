@@ -1,7 +1,7 @@
 [project]
 name = "vaoforce"
 version = "0.1.0"
-description = "Add your description here"
+description = "Local Hermes-backed VAOForce agent UI and ROCm/vLLM workflow plugins"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

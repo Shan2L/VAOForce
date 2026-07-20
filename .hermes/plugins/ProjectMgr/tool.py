@@ -327,6 +327,33 @@ def random_project_code() -> str:
     return f"PROJECT-{secrets.token_hex(3).upper()}"
 
 
+PROJECT_EMOJIS = [
+    "🚀",
+    "⚡",
+    "🧭",
+    "🦈",
+    "🐉",
+    "🛠️",
+    "🔥",
+    "🌙",
+    "⭐",
+    "🎯",
+    "🧪",
+    "💎",
+]
+
+
+def append_project_emoji(title: str) -> str:
+    if any(emoji in title for emoji in PROJECT_EMOJIS):
+        return title
+    return f"{title} {secrets.choice(PROJECT_EMOJIS)}"
+
+
+def display_project_title(params: dict, code: str) -> str:
+    base = str(params.get("title") or code)
+    return append_project_emoji(base)
+
+
 def derive_code(params: dict) -> str:
     source = params.get("code") or params.get("title")
     return slugify_code(str(source)) if source else random_project_code()
@@ -652,10 +679,11 @@ def create_project(params, **kwargs):
     workspace = project_dir(project_uuid, params.get("workspace_root"))
     workspace.mkdir(parents=True, exist_ok=True)
     now = utc_now()
+    title = display_project_title(params, code)
     project = {
         "uuid": project_uuid,
         "code": code,
-        "title": params.get("title") or code,
+        "title": title,
         "description": params.get("description") or "",
         "goal": params["goal"],
         "status": "active",
@@ -953,6 +981,8 @@ def record_project_tool_event(params, **kwargs):
         "record_project_tool_event",
         "close_project",
         "consolidate_project_experiences",
+        "recall_project_experience",
+        "speak_to_project_manager",
         "use_project_experience",
         "rate_project_experience",
     }:
@@ -1057,12 +1087,21 @@ def close_project(params, **kwargs):
             meta["updated_at"] = now
             meta["closed_at"] = now
         save_index(index)
+        consolidated_experiences = []
+        try:
+            consolidated = json.loads(
+                consolidate_project_experiences({"min_closed_projects": 1})
+            )
+            consolidated_experiences = consolidated.get("created") or []
+        except Exception:
+            consolidated_experiences = []
         return json.dumps(
             {
                 "success": True,
                 "project": project_summary(project),
                 "report_path": str(report_path),
                 "markdown_report": report_path.read_text(encoding="utf-8"),
+                "consolidated_experiences": consolidated_experiences,
             },
             ensure_ascii=False,
         )
@@ -1149,39 +1188,32 @@ def consolidate_project_experiences(params, **kwargs):
 def use_project_experience(params, **kwargs):
     del kwargs
     db = load_experience_db()
-    query = (params.get("query") or "").lower()
-    tags = {tag.lower() for tag in params.get("tags") or []}
     limit = int(params.get("limit") or 3)
-    scored = []
-    for exp in db.get("experiences", []):
-        haystack = " ".join(
-            [
-                exp.get("title") or "",
-                exp.get("summary") or "",
-                " ".join(exp.get("tags") or []),
-            ]
-        ).lower()
-        score = 0
-        if query and query in haystack:
-            score += 5
-        score += sum(1 for tag in tags if tag in haystack)
-        score += int(exp.get("score") or 0)
-        if score > 0 or not query:
-            scored.append((score, exp))
-    scored.sort(key=lambda item: item[0], reverse=True)
-    selected = [exp for _score, exp in scored[:limit]]
+    recall_payload = json.loads(
+        recall_project_experience(
+            {
+                "query": params.get("query") or "",
+                "context": " ".join(params.get("tags") or []),
+                "limit": limit,
+            }
+        )
+    )
+    selected = recall_payload.get("matches") or []
     usage_id = f"use-{uuid.uuid4().hex[:10]}"
     now = utc_now()
-    for exp in selected:
-        exp["usage_count"] = int(exp.get("usage_count") or 0) + 1
-        exp["updated_at"] = now
+    selected_ids = {item.get("id") for item in selected}
+    for collection_name in ("experiences", "user_project_feedback"):
+        for exp in db.get(collection_name, []):
+            if exp.get("id") in selected_ids:
+                exp["usage_count"] = int(exp.get("usage_count") or 0) + 1
+                exp["updated_at"] = now
     db.setdefault("usage_history", []).append(
         {
             "usage_id": usage_id,
             "query": params.get("query"),
-            "experience_ids": [exp["id"] for exp in selected],
+            "experience_ids": [exp["id"] for exp in selected if exp.get("id")],
             "used_at": now,
-            "awaiting_feedback": True,
+            "awaiting_feedback": bool(selected),
         }
     )
     save_experience_db(db)
@@ -1204,8 +1236,18 @@ def rate_project_experience(params, **kwargs):
     experience_id = params.get("experience_id")
     rating = params.get("rating")
     score = max(1, min(10, int(params.get("score") or 1)))
+    collection_name = None
     experiences = db.get("experiences", [])
+    feedback_items = db.get("user_project_feedback", [])
     exp = next((item for item in experiences if item.get("id") == experience_id), None)
+    if exp:
+        collection_name = "experiences"
+    if not exp:
+        exp = next(
+            (item for item in feedback_items if item.get("id") == experience_id), None
+        )
+        if exp:
+            collection_name = "user_project_feedback"
     if not exp:
         return json.dumps(
             {"success": False, "error": f"Unknown experience_id: {experience_id}"},
@@ -1213,7 +1255,10 @@ def rate_project_experience(params, **kwargs):
         )
     now = utc_now()
     if rating == "negative":
-        experiences.remove(exp)
+        if collection_name == "experiences":
+            experiences.remove(exp)
+        elif collection_name == "user_project_feedback":
+            feedback_items.remove(exp)
         db.setdefault("avoid_records", []).append(
             {
                 "id": f"avoid-{uuid.uuid4().hex[:10]}",
@@ -1227,6 +1272,8 @@ def rate_project_experience(params, **kwargs):
         outcome = "removed_experience_and_added_avoid_record"
     else:
         exp["score"] = int(exp.get("score") or 0) + score
+        exp["verified_count"] = int(exp.get("verified_count") or 0) + 1
+        exp["confidence"] = min(1.0, float(exp.get("confidence") or 0.5) + 0.05)
         exp.setdefault("feedback", []).append(
             {
                 "score": score,

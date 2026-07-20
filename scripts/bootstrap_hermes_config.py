@@ -6,10 +6,12 @@ from datetime import datetime
 from pathlib import Path
 
 
-def render_config(vaoforce_root: Path, api_server_key: str) -> str:
+def render_config(
+    vaoforce_root: Path, api_server_key: str, public_model_name: str
+) -> str:
     skills_dir = vaoforce_root / "skills"
     return f"""model:
-  default: openai/GPT55
+  default: {public_model_name}
   provider: custom
   base_url: http://127.0.0.1:4000/v1
 agent:
@@ -108,6 +110,11 @@ def main() -> int:
         or os.getenv("API_SERVER_KEY")
         or "local-dev-secret",
     )
+    parser.add_argument(
+        "--public-model",
+        default=os.getenv("VAOFORCE_PROXY_PUBLIC_MODEL", "openai/GPT55"),
+        help="Public model name Hermes should send to the local VAOForce proxy.",
+    )
     args = parser.parse_args()
 
     vaoforce_root = Path(__file__).resolve().parents[1]
@@ -124,7 +131,8 @@ def main() -> int:
         print(f"Backed up existing Hermes config to {backup_path}")
 
     config_path.write_text(
-        render_config(vaoforce_root, args.api_server_key), encoding="utf-8"
+        render_config(vaoforce_root, args.api_server_key, args.public_model),
+        encoding="utf-8",
     )
     print(f"Wrote VAOForce-ready Hermes config to {config_path}")
     print(

@@ -21,7 +21,7 @@ CREATE_DOCKER_CONTAINER_SCHEMA = {
             },
             "container_name": {
                 "type": "string",
-                "description": f"Name for the Docker container. Ask the user to provide or confirm the exact name before execution. Default to VAOFORCE_container_name_`datetime_str` if not provided.",
+                "description": "Name for the Docker container. Ask the user to provide or confirm the exact name before execution.",
             },
             "devices": {
                 "type": "array",

@@ -76,8 +76,6 @@ BENCH_SERVE_VLLM_SCHEMA = {
             "container_name",
             "model_name",
             "model_path",
-            "serve_port",
-            "log_dir",
             "confirmed",
             "confirmation_summary",
         ],

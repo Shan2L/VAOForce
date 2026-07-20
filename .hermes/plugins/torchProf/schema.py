@@ -89,8 +89,6 @@ VLLM_TORCH_PROFILING_SCHEMA = {
             "container_name",
             "model_name",
             "model_path",
-            "serve_port",
-            "log_dir",
             "confirmed",
             "confirmation_summary",
         ],

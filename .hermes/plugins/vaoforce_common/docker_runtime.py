@@ -1,13 +1,28 @@
-import docker
 import posixpath
 import shlex
 
 DockerClient = None
+DockerModule = None
 
 
-def get_docker_client() -> docker.DockerClient:
+def get_docker_module():
+    global DockerModule
+    if DockerModule is None:
+        try:
+            import docker
+        except ModuleNotFoundError as exc:
+            raise RuntimeError(
+                "Docker Python SDK is not installed in the Hermes runtime. "
+                "Run install.sh or install it with: uv pip install docker --python <hermes-python>."
+            ) from exc
+        DockerModule = docker
+    return DockerModule
+
+
+def get_docker_client():
     global DockerClient
     if DockerClient is None:
+        docker = get_docker_module()
         DockerClient = docker.from_env()
     return DockerClient
 
@@ -17,7 +32,7 @@ def container_exec_async(container_name: str, command: str, log_file: str) -> in
 
     try:
         container = docker_client.containers.get(container_name)
-    except docker.errors.NotFound:
+    except get_docker_module().errors.NotFound:
         raise RuntimeError(f"Container {container_name} not found")
 
     log_dir = posixpath.dirname(log_file) or "."
@@ -28,7 +43,7 @@ def container_exec_async(container_name: str, command: str, log_file: str) -> in
     )
     try:
         result = container.exec_run(f"bash -lc {shlex.quote(launcher)}")
-    except docker.errors.APIError as e:
+    except get_docker_module().errors.APIError as e:
         raise RuntimeError(
             f"Failed to execute command {command} in container {container_name}: {e}"
         ) from e
@@ -56,7 +71,7 @@ def container_pid_status(
     docker_client = get_docker_client()
     try:
         container = docker_client.containers.get(container_name)
-    except docker.errors.NotFound:
+    except get_docker_module().errors.NotFound:
         raise RuntimeError(f"Container {container_name} not found")
 
     result = container.exec_run(
@@ -109,7 +124,7 @@ def container_terminate_pid(
     docker_client = get_docker_client()
     try:
         container = docker_client.containers.get(container_name)
-    except docker.errors.NotFound:
+    except get_docker_module().errors.NotFound:
         raise RuntimeError(f"Container {container_name} not found")
 
     root_pid = int(pid)

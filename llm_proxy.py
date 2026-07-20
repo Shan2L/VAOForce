@@ -6,8 +6,8 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlparse
 
-PUBLIC_MODEL_NAME = "openai/GPT55"
-UPSTREAM_MODEL_NAME = "GPT55"
+DEFAULT_PUBLIC_MODEL_NAME = "openai/GPT55"
+DEFAULT_UPSTREAM_MODEL_NAME = "GPT55"
 DEFAULT_BASE_URL = "https://llm-api.amd.com/OpenAI"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 4000
@@ -39,6 +39,13 @@ def get_runtime_dir() -> Path:
     )
 
 
+def env_bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() not in {"0", "false", "no", "off"}
+
+
 def build_provider_headers(
     *,
     api_key: str | None,
@@ -56,10 +63,13 @@ def build_provider_headers(
 
 def render_litellm_config(
     *,
+    public_model_name: str,
+    upstream_model_name: str,
     base_url: str,
     api_key: str | None,
     api_version: str,
     user: str,
+    enable_gpt55_compat: bool,
 ) -> dict[str, object]:
     headers = build_provider_headers(
         api_key=api_key,
@@ -67,7 +77,7 @@ def render_litellm_config(
         user=user,
     )
     litellm_params: dict[str, object] = {
-        "model": UPSTREAM_MODEL_NAME,
+        "model": upstream_model_name,
         "api_base": validate_base_url(base_url),
         "custom_llm_provider": "openai",
         "extra_headers": headers,
@@ -78,7 +88,7 @@ def render_litellm_config(
     return {
         "model_list": [
             {
-                "model_name": PUBLIC_MODEL_NAME,
+                "model_name": public_model_name,
                 "litellm_params": litellm_params,
                 "model_info": {
                     "supports_function_calling": True,
@@ -88,13 +98,13 @@ def render_litellm_config(
             }
         ],
         "litellm_settings": {
-            "callbacks": [RUNTIME_CALLBACK_REF],
+            **({"callbacks": [RUNTIME_CALLBACK_REF]} if enable_gpt55_compat else {}),
             "drop_params": True,
         },
     }
 
 
-def render_runtime_callback_module() -> str:
+def render_runtime_callback_module(public_model_name: str) -> str:
     return f"""from __future__ import annotations
 
 from copy import deepcopy
@@ -102,7 +112,7 @@ from copy import deepcopy
 from litellm.integrations.custom_logger import CustomLogger
 
 
-GPT55_PUBLIC_MODEL = "{PUBLIC_MODEL_NAME}"
+GPT55_PUBLIC_MODEL = "{public_model_name}"
 
 
 def apply_gpt55_request_compat(data: dict[str, object]) -> dict[str, object]:
@@ -139,23 +149,31 @@ gpt55_max_tokens_compat = GPT55RequestCompat()
 def write_runtime_files(
     *,
     runtime_dir: Path,
+    public_model_name: str,
+    upstream_model_name: str,
     base_url: str,
     api_key: str | None,
     api_version: str,
     user: str,
+    enable_gpt55_compat: bool,
 ) -> Path:
     runtime_dir.mkdir(parents=True, exist_ok=True)
     config_path = runtime_dir / "litellm-config.json"
     callback_path = runtime_dir / f"{RUNTIME_CALLBACK_MODULE_NAME}.py"
 
     payload = render_litellm_config(
+        public_model_name=public_model_name,
+        upstream_model_name=upstream_model_name,
         base_url=base_url,
         api_key=api_key,
         api_version=api_version,
         user=user,
+        enable_gpt55_compat=enable_gpt55_compat,
     )
     config_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    callback_path.write_text(render_runtime_callback_module(), encoding="utf-8")
+    callback_path.write_text(
+        render_runtime_callback_module(public_model_name), encoding="utf-8"
+    )
     return config_path
 
 
@@ -197,12 +215,19 @@ def start_litellm(
 
 
 def main() -> int:
+    public_model_name = os.getenv(
+        "VAOFORCE_PROXY_PUBLIC_MODEL", DEFAULT_PUBLIC_MODEL_NAME
+    )
+    upstream_model_name = os.getenv(
+        "VAOFORCE_PROXY_UPSTREAM_MODEL", DEFAULT_UPSTREAM_MODEL_NAME
+    )
     host = os.getenv("VAOFORCE_PROXY_HOST", DEFAULT_HOST)
     port = int(os.getenv("VAOFORCE_PROXY_PORT", str(DEFAULT_PORT)))
     base_url = os.getenv("VAOFORCE_PROXY_BASE_URL", DEFAULT_BASE_URL)
     api_key = os.getenv("VAOFORCE_API_KEY", None)
     api_version = os.getenv("VAOFORCE_PROXY_API_VERSION", DEFAULT_API_VERSION)
     user = os.getenv("VAOFORCE_PROXY_USER", os.getenv("USER", ""))
+    enable_gpt55_compat = env_bool("VAOFORCE_PROXY_ENABLE_GPT55_COMPAT", True)
     runtime_dir = get_runtime_dir()
 
     if not api_key:
@@ -213,16 +238,22 @@ def main() -> int:
     try:
         runtime_path = write_runtime_files(
             runtime_dir=runtime_dir,
+            public_model_name=public_model_name,
+            upstream_model_name=upstream_model_name,
             base_url=base_url,
             api_key=api_key,
             api_version=api_version,
             user=user,
+            enable_gpt55_compat=enable_gpt55_compat,
         )
     except (OSError, ConfigError, ValueError) as exc:
         print(f"Configuration error: {exc}")
         return 2
 
-    print(f"Starting LiteLLM proxy for {PUBLIC_MODEL_NAME} on " f"{host}:{port}")
+    print(
+        f"Starting LiteLLM proxy for {public_model_name} -> {upstream_model_name} "
+        f"on {host}:{port}"
+    )
     process = start_litellm(
         runtime_path=runtime_path,
         runtime_dir=runtime_dir,

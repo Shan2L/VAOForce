@@ -1,23 +1,15 @@
 {
   "version": 1,
-  "xp": 13,
+  "xp": 0,
   "experiences": [],
   "avoid_records": [],
-  "usage_history": [
-    {
-      "usage_id": "use-079e750feb",
-      "query": "生成并分析 vLLM Qwen3-0.6B trace profiling TraceLens hardware benchmark 项目创建",
-      "experience_ids": [],
-      "used_at": "2026-07-20T05:17:51+00:00",
-      "awaiting_feedback": true
-    }
-  ],
+  "usage_history": [],
   "manager": {
     "level": "L1 Apprentice PM",
-    "xp": 13,
+    "xp": 0,
     "next_level_xp": 50
   },
-  "updated_at": "2026-07-20T05:17:51+00:00",
+  "updated_at": "2026-07-20T08:59:26+00:00",
   "user_project_feedback": [
     {
       "id": "pm-note-61bcb869b1",
@@ -27,7 +19,12 @@
       "message_to_project_manager": "做profiling trace分析报告之前记得一定要先做 hardware benchmark",
       "context": "Sent from the ProjectMgr card Speak to Mgr box.",
       "verify_later": true,
-      "created_at": "2026-07-20T04:13:40+00:00"
+      "created_at": "2026-07-20T04:13:40+00:00",
+      "usage_count": 1,
+      "updated_at": "2026-07-20T08:20:36+00:00",
+      "verified_count": 0,
+      "rejected_count": 0,
+      "confidence": 0.5
     },
     {
       "id": "pm-note-3b34bdc5a0",
@@ -37,74 +34,10 @@
       "message_to_project_manager": "做hardware benchmark之前一定要先在用户的容器里面安装tracelen",
       "context": "Sent from the ProjectMgr card Speak to Mgr box.",
       "verify_later": true,
-      "created_at": "2026-07-20T04:15:16+00:00"
-    },
-    {
-      "id": "pm-note-5d6abca97b",
-      "project_code": "RECALL",
-      "project_uuid": "0d9d1200-ccc9-4859-bac2-d75cf3985632",
-      "project_goal": "vllm profiling benchmark",
-      "message_to_project_manager": "profiling 完成后必须主动生成 markdown report，不要展示 raw text",
-      "context": "vllm_torch_profiling report",
-      "verify_later": true,
-      "created_at": "2026-07-20T04:22:15+00:00",
-      "trigger_keywords": [
-        "profiling",
-        "完成后必须主动生成",
-        "markdown",
-        "report",
-        "不要展示",
-        "raw",
-        "text",
-        "vllm_torch_profiling",
-        "vllm",
-        "benchmark"
-      ],
-      "trigger_tools": [
-        "vllm_torch_profiling",
-        "benchmark",
-        "profiling"
-      ],
-      "trigger_context": "vllm_torch_profiling report",
-      "applies_to": [
-        "project",
-        "tool",
-        "report"
-      ],
-      "confidence": 0.5,
+      "created_at": "2026-07-20T04:15:16+00:00",
       "verified_count": 0,
-      "rejected_count": 0
-    },
-    {
-      "id": "pm-note-ce1400516c",
-      "project_code": "THROTTLE",
-      "project_uuid": "58ab7474-199f-4e1c-8d90-a587b40a6ef7",
-      "project_goal": "reduce tools",
-      "message_to_project_manager": "profiling report should be shown as markdown",
-      "context": "",
-      "verify_later": true,
-      "created_at": "2026-07-20T04:42:14+00:00",
-      "trigger_keywords": [
-        "profiling",
-        "report",
-        "should",
-        "shown",
-        "markdown",
-        "reduce",
-        "tools"
-      ],
-      "trigger_tools": [
-        "profiling"
-      ],
-      "trigger_context": "reduce tools",
-      "applies_to": [
-        "project",
-        "tool",
-        "report"
-      ],
-      "confidence": 0.5,
-      "verified_count": 0,
-      "rejected_count": 0
+      "rejected_count": 0,
+      "confidence": 0.5
     },
     {
       "id": "pm-note-10b3043be4",
@@ -154,7 +87,9 @@
       ],
       "confidence": 0.5,
       "verified_count": 0,
-      "rejected_count": 0
+      "rejected_count": 0,
+      "usage_count": 1,
+      "updated_at": "2026-07-20T08:20:36+00:00"
     }
   ]
 }

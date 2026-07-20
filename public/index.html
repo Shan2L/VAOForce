@@ -1839,14 +1839,18 @@ The VAOForce chat UI will render this as a confirmation card. When the user clic
 For ProjectMgr.create_project, always use this confirmation flow. Ask the user for a project name/code when they want one; if they do not provide one, omit code/title and let ProjectMgr generate a random project code.
 
 ProjectMgr discipline:
-- If a ProjectMgr project is active, call ProjectMgr.get_project_progress_card at most once per user request. Reuse that result for the rest of the turn; do not call it before every small tool.
+- The frontend injects the current ProjectMgr summary when a project is active. Use that summary first; do not call ProjectMgr.get_project_progress_card by default.
+- Call ProjectMgr.get_project_progress_card only when the user asks about project progress/history, before changing project state, when a task depends on artifact paths missing from the summary, or after an important state change invalidates the summary. Never call it before every tool.
 - Record meaningful new project progress with ProjectMgr.record_project_step only for phase-level milestones, starts, completions, failures, and decisions. Do not record every search/read/poll as a project step.
 - Generic tool calls are automatically audited into project tool_events by the UI. Do not manually record tool_events.
 - For profiling completion, present the generated Markdown report first. Do not repeatedly search files or convert raw logs if a report_path/markdown_report is already returned.
 - Recall ProjectMgr experience at user-message start only. Do not recall experience again for every tool event.
+- When showing shell, docker, Python, or configuration commands to the user, always wrap them in fenced Markdown code blocks with an appropriate language tag like bash or python. Do not leave executable commands as plain prose.
+- When using tinyUtil.install_vllm_from_source_in_container, use source_dir /app/vllm. Do not place vLLM source under /app/VAOForce/workdir; that mount is for project logs and artifacts.
 - A project without a final summary/report can be restarted with ProjectMgr.restart_project after user confirmation.
 - When closing a project from the UI, preserve the user's project note and message_to_project_manager in ProjectMgr.close_project. ProjectMgr archives those messages for future validation.
 - After ProjectMgr.close_project succeeds, present the returned markdown_report to the user directly. Do not only mention the report_path.
+- ProjectMgr.close_project also auto-consolidates reusable project lessons into consolidated_experiences. These experiences are recallable and can be rated when used later.
 - The user can also send ProjectMgr direct notes with ProjectMgr.speak_to_project_manager; archive them for later validation.
 - ProjectMgr has an experience database and level system. Use ProjectMgr.use_project_experience when prior lessons may help, then respect user feedback: good feedback rewards XP, bad feedback removes that experience and adds an avoid record.
 - Current levels: L1 Apprentice PM, L2 Project Coordinator, L3 Optimization PM, L4 Senior Optimization PM, L5 Principal Project Strategist. Higher levels come from useful, user-approved experiences.`;
@@ -2034,7 +2038,10 @@ ProjectMgr discipline:
 
     function saveMessages() {
       messages = normalizeStoredMessages(messages);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-40)));
+      const persisted = messages
+        .filter((message) => message.role !== "activity")
+        .slice(-40);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
     }
 
     function escapeHtml(value) {
@@ -2308,6 +2315,15 @@ ProjectMgr discipline:
 
     function maybeRecordAsyncProjectStep(toolName, result) {
       if (!toolName || isProjectMgrTool(toolName) || !result || typeof result !== "object") return;
+      const selfRecordingTools = new Set([
+        "install_vllm_from_source_in_container",
+        "poll_vllm_source_install",
+        "uninstall_vllm_in_container",
+        "poll_vllm_uninstall",
+        "vllm_torch_profiling",
+        "poll_torch_profiling_job",
+      ]);
+      if (selfRecordingTools.has(String(toolName))) return;
       const workflowId = workflowIdFromResult(result);
       const hasAsyncMarker = workflowId || result.status_file || result.workflow_pid || result.workflow_status;
       if (!hasAsyncMarker) return;
@@ -3563,14 +3579,34 @@ ProjectMgr discipline:
       }
     }
 
+    function activeProjectSystemSummary() {
+      if (!currentActiveProject) return "";
+      const current = currentActiveProject.current_step;
+      const counts = currentActiveProject.step_counts || {};
+      return [
+        "Current ProjectMgr summary from frontend cache:",
+        `- code: ${currentActiveProject.code || ""}`,
+        `- title: ${currentActiveProject.title || ""}`,
+        `- goal: ${currentActiveProject.goal || ""}`,
+        `- status: ${currentActiveProject.status || ""}`,
+        `- workspace: ${currentActiveProject.workspace || ""}`,
+        current ? `- current_step: ${current.title || current.step_id || ""} (${current.status || ""})` : "- current_step: none",
+        `- step_counts: ${JSON.stringify(counts)}`,
+        "Use this cached summary first. Only call ProjectMgr.get_project_progress_card if you need details not present here.",
+      ].join("\n");
+    }
+
     function buildRequestMessages() {
       const chatMessages = messages
         .filter((message) => message.role === "user" || message.role === "assistant")
         .filter((message) => message.content !== "Thinking...")
         .map((message) => ({ role: message.role, content: message.content }));
-      const systemContent = recalledExperiencePrompt
-        ? `${CONFIRMATION_INSTRUCTION}\n\n${recalledExperiencePrompt}`
-        : CONFIRMATION_INSTRUCTION;
+      const projectSummary = activeProjectSystemSummary();
+      const systemContent = [
+        CONFIRMATION_INSTRUCTION,
+        projectSummary,
+        recalledExperiencePrompt,
+      ].filter(Boolean).join("\n\n");
       return [
         { role: "system", content: systemContent },
         ...chatMessages,
@@ -3697,23 +3733,26 @@ ProjectMgr discipline:
         }
 
         const queueLength = streamingRenderQueue.length;
-        let chunkSize = 2;
-        let delay = 22;
-        if (queueLength > 4000) {
+        let chunkSize = 3;
+        let delay = 18;
+        if (queueLength > 12000) {
+          chunkSize = 768;
+          delay = 0;
+        } else if (queueLength > 6000) {
+          chunkSize = 384;
+          delay = 1;
+        } else if (queueLength > 3000) {
+          chunkSize = 192;
+          delay = 2;
+        } else if (queueLength > 1200) {
           chunkSize = 96;
           delay = 4;
-        } else if (queueLength > 2000) {
-          chunkSize = 64;
+        } else if (queueLength > 500) {
+          chunkSize = 48;
           delay = 6;
-        } else if (queueLength > 1000) {
-          chunkSize = 36;
-          delay = 8;
-        } else if (queueLength > 400) {
-          chunkSize = 18;
-          delay = 12;
-        } else if (queueLength > 120) {
-          chunkSize = 8;
-          delay = 16;
+        } else if (queueLength > 160) {
+          chunkSize = 16;
+          delay = 10;
         }
         const nextChunk = streamingRenderQueue.slice(0, chunkSize);
         streamingRenderQueue = streamingRenderQueue.slice(chunkSize);

@@ -10,9 +10,20 @@ for path in (PLUGIN_ROOT, APP_ROOT):
 
 from .schema import (
     INSTALL_VLLM_FROM_SOURCE_IN_CONTAINER_SCHEMA,
+    POLL_DOCKER_IMAGE_PULL_SCHEMA,
     POLL_VLLM_SOURCE_INSTALL_SCHEMA,
+    POLL_VLLM_UNINSTALL_SCHEMA,
+    PULL_DOCKER_IMAGE_SCHEMA,
+    UNINSTALL_VLLM_IN_CONTAINER_SCHEMA,
 )
-from .tool import install_vllm_from_source_in_container, poll_vllm_source_install
+from .tool import (
+    install_vllm_from_source_in_container,
+    poll_docker_image_pull,
+    poll_vllm_source_install,
+    poll_vllm_uninstall,
+    pull_docker_image_tool,
+    uninstall_vllm_in_container,
+)
 
 
 def register(ctx):
@@ -31,4 +42,32 @@ def register(ctx):
         schema=POLL_VLLM_SOURCE_INSTALL_SCHEMA,
         handler=poll_vllm_source_install,
         description="Poll vLLM source installation running inside a container.",
+    )
+    ctx.register_tool(
+        name="uninstall_vllm_in_container",
+        toolset="tinyUtil",
+        schema=UNINSTALL_VLLM_IN_CONTAINER_SCHEMA,
+        handler=uninstall_vllm_in_container,
+        description="Uninstall vLLM from an existing container and optionally remove source files.",
+    )
+    ctx.register_tool(
+        name="poll_vllm_uninstall",
+        toolset="tinyUtil",
+        schema=POLL_VLLM_UNINSTALL_SCHEMA,
+        handler=poll_vllm_uninstall,
+        description="Poll vLLM uninstall running inside a container.",
+    )
+    ctx.register_tool(
+        name="pull_docker_image",
+        toolset="tinyUtil",
+        schema=PULL_DOCKER_IMAGE_SCHEMA,
+        handler=pull_docker_image_tool,
+        description="Asynchronously pull a Docker image on the host.",
+    )
+    ctx.register_tool(
+        name="poll_docker_image_pull",
+        toolset="tinyUtil",
+        schema=POLL_DOCKER_IMAGE_PULL_SCHEMA,
+        handler=poll_docker_image_pull,
+        description="Poll a Docker image pull workflow running on the host.",
     )

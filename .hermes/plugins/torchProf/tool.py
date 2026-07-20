@@ -589,9 +589,9 @@ def vllm_torch_profiling_tool(params, **kwargs):
     try:
         model_name = params["model_name"]
         model_path = params["model_path"]
-        serve_port = int(params["serve_port"])
+        serve_port = int(params.get("serve_port") or 8080)
         container_name = params["container_name"]
-        log_dir = params["log_dir"]
+        log_dir = params.get("log_dir") or "/app/VAOForce/workdir"
     except KeyError as exc:
         return json.dumps(
             {"success": False, "error": f"Missing required parameter: {exc.args[0]}"}

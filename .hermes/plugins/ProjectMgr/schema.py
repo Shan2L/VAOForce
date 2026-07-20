@@ -53,6 +53,7 @@ GET_PROJECT_SCHEMA = {
             "include_steps": {"type": "boolean", "default": True},
         },
         "required": [],
+        "oneOf": [{"required": ["code"]}, {"required": ["uuid"]}],
     },
 }
 
