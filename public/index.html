@@ -764,8 +764,10 @@
       position: relative;
       min-height: 0;
       overflow: auto;
+      overflow-x: hidden;
       padding: 18px 20px;
       display: grid;
+      grid-auto-rows: max-content;
       align-items: start;
       align-content: start;
       gap: 10px;
@@ -802,6 +804,7 @@
     .message {
       width: fit-content;
       max-width: min(820px, 78%);
+      min-width: 0;
       position: relative;
       border: 1px solid rgba(37, 99, 235, 0.12);
       border-radius: 18px;
@@ -809,7 +812,9 @@
       line-height: 1.62;
       white-space: normal;
       overflow-wrap: anywhere;
+      overflow-x: hidden;
       align-self: start;
+      box-sizing: border-box;
       box-shadow:
         0 8px 20px rgba(15, 23, 42, 0.07),
         inset 0 1px 0 rgba(255, 255, 255, 0.86);
@@ -817,6 +822,10 @@
 
     .message-body {
       display: block;
+      max-width: 100%;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
       font-size: 14.5px;
       letter-spacing: 0.005em;
     }
@@ -878,6 +887,9 @@
 
     .message-body p {
       margin: 0 0 0.72em;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     .message-body > :first-child {
@@ -945,6 +957,8 @@
       font-weight: 650;
       text-decoration: none;
       border-bottom: 1px solid rgba(37, 99, 235, 0.30);
+      overflow-wrap: anywhere;
+      word-break: break-all;
     }
 
     .message-body a:hover {
@@ -1065,6 +1079,7 @@
     .message.user {
       justify-self: end;
       max-width: min(720px, 72%);
+      min-width: 0;
       border: none;
       border-bottom-right-radius: 5px;
       color: #ffffff;
@@ -1089,6 +1104,7 @@
 
     .message.assistant {
       justify-self: start;
+      min-width: 0;
       border-bottom-left-radius: 5px;
       border-color: rgba(37, 99, 235, 0.14);
       background:
@@ -1134,6 +1150,7 @@
       justify-self: start;
       width: min(760px, 82%);
       max-width: min(760px, 82%);
+      min-width: 0;
       padding: 0;
       border: none;
       background: transparent;
@@ -1143,6 +1160,7 @@
     .activity-card {
       display: grid;
       gap: 8px;
+      min-width: 0;
       border: 1px solid rgba(37, 99, 235, 0.16);
       border-radius: 15px;
       padding: 10px 12px;
@@ -1333,8 +1351,10 @@
     }
 
     .message pre {
+      max-width: 100%;
       margin: 0.78em 0;
-      overflow: auto;
+      overflow-x: hidden;
+      overflow-y: auto;
       border: 1px solid rgba(37, 99, 235, 0.18);
       border-radius: 13px;
       padding: 12px 14px;
@@ -1342,6 +1362,9 @@
         linear-gradient(180deg, rgba(248, 250, 252, 0.98), rgba(239, 246, 255, 0.94));
       color: #1e293b;
       line-height: 1.56;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
       scrollbar-width: thin;
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.72),
@@ -1365,6 +1388,9 @@
       color: inherit;
       font-size: 13px;
       line-height: inherit;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     :root[data-theme="dark"] .message pre {
@@ -1874,6 +1900,17 @@ ProjectMgr discipline:
     let recalledExperiencePrompt = "";
     let lastToolActivityKeyByName = new Map();
     let toolNameByCallId = new Map();
+    let confirmedToolSteps = new Map();
+    const SELF_RECORDING_PROJECT_TOOLS = new Set([
+      "install_vllm_from_source_in_container",
+      "poll_vllm_source_install",
+      "uninstall_vllm_in_container",
+      "poll_vllm_uninstall",
+      "pull_docker_image",
+      "poll_docker_image_pull",
+      "vllm_torch_profiling",
+      "poll_torch_profiling_job",
+    ]);
 
     function formatElapsed(ms) {
       if (!Number.isFinite(ms)) return "";
@@ -2287,6 +2324,34 @@ ProjectMgr discipline:
       });
     }
 
+    function recordConfirmedToolStep({ toolName, confirmationId, status, summary, details, result }) {
+      if (!toolName || isProjectMgrTool(toolName) || SELF_RECORDING_PROJECT_TOOLS.has(String(toolName))) return;
+      const remembered = confirmedToolSteps.get(toolName);
+      const effectiveConfirmationId = remembered?.confirmationId || confirmationId || "manual";
+      const stepId = remembered?.stepId || `confirmed-tool-${String(toolName).replace(/[^A-Za-z0-9_-]+/g, "-")}-${String(effectiveConfirmationId).replace(/[^A-Za-z0-9_-]+/g, "-")}`;
+      const parsedResult = maybeParseJson(result);
+      const workflowId = workflowIdFromResult(parsedResult);
+      const toolRef = {
+        tool: toolName,
+        confirmation_id: effectiveConfirmationId,
+        workflow_id: workflowId,
+        status,
+      };
+      fetch("/api/project/step", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          step_id: stepId,
+          title: `${toolName}`,
+          status,
+          summary,
+          details: compactText(details || parsedResult || summary || "", 1200),
+          tool_refs: [toolRef],
+        }),
+      }).then(() => refreshActiveProject()).catch(() => {});
+      confirmedToolSteps.set(toolName, { stepId, confirmationId: effectiveConfirmationId });
+    }
+
     function workflowIdFromResult(result) {
       return result?.workflow_id || result?.workflow_status?.workflow_id || result?.status?.workflow_id || null;
     }
@@ -2315,15 +2380,7 @@ ProjectMgr discipline:
 
     function maybeRecordAsyncProjectStep(toolName, result) {
       if (!toolName || isProjectMgrTool(toolName) || !result || typeof result !== "object") return;
-      const selfRecordingTools = new Set([
-        "install_vllm_from_source_in_container",
-        "poll_vllm_source_install",
-        "uninstall_vllm_in_container",
-        "poll_vllm_uninstall",
-        "vllm_torch_profiling",
-        "poll_torch_profiling_job",
-      ]);
-      if (selfRecordingTools.has(String(toolName))) return;
+      if (SELF_RECORDING_PROJECT_TOOLS.has(String(toolName))) return;
       const workflowId = workflowIdFromResult(result);
       const hasAsyncMarker = workflowId || result.status_file || result.workflow_pid || result.workflow_status;
       if (!hasAsyncMarker) return;
@@ -3186,7 +3243,16 @@ ProjectMgr discipline:
             details: mergedDetails,
             durationMs: durationMs ?? existing.durationMs,
           });
-          maybeRecordAsyncProjectStep(toolName, maybeParseJson(mergedDetails.result));
+          const parsedResult = maybeParseJson(mergedDetails.result);
+          recordConfirmedToolStep({
+            toolName,
+            confirmationId: key,
+            status: failed ? "blocked" : (workflowIdFromResult(parsedResult) ? asyncProjectStatusFromResult(parsedResult) : "completed"),
+            summary: patch.summary,
+            details: mergedDetails,
+            result: parsedResult,
+          });
+          maybeRecordAsyncProjectStep(toolName, parsedResult);
           return true;
         }
       }
@@ -3200,7 +3266,21 @@ ProjectMgr discipline:
         durationMs: durationMs ?? existing.durationMs,
       });
       if (done) {
-        maybeRecordAsyncProjectStep(toolName, maybeParseJson(mergedDetails.result));
+        const parsedResult = maybeParseJson(mergedDetails.result);
+        const confirmedStatus = failed
+          ? "blocked"
+          : workflowIdFromResult(parsedResult)
+            ? asyncProjectStatusFromResult(parsedResult)
+            : "completed";
+        recordConfirmedToolStep({
+          toolName,
+          confirmationId: key,
+          status: confirmedStatus,
+          summary: patch.summary,
+          details: mergedDetails,
+          result: parsedResult,
+        });
+        maybeRecordAsyncProjectStep(toolName, parsedResult);
       }
       if (done && isProjectMgrTool(toolName)) refreshActiveProject();
       if (done && toolName === "use_project_experience") {
@@ -3294,7 +3374,16 @@ ProjectMgr discipline:
           details: mergedDetails,
           durationMs: durationMs ?? existing.durationMs,
         });
-        maybeRecordAsyncProjectStep(effectiveToolName, maybeParseJson(content));
+        const parsedOutput = maybeParseJson(content);
+        recordConfirmedToolStep({
+          toolName: effectiveToolName,
+          confirmationId: key,
+          status: workflowIdFromResult(parsedOutput) ? asyncProjectStatusFromResult(parsedOutput) : "completed",
+          summary: summarizeToolDetails(effectiveToolName, mergedDetails, content || "Tool returned output."),
+          details: mergedDetails,
+          result: parsedOutput,
+        });
+        maybeRecordAsyncProjectStep(effectiveToolName, parsedOutput);
         if (isProjectMgrTool(effectiveToolName) || isProjectMgrTool(existing.title)) {
           refreshActiveProject();
         }
@@ -3892,6 +3981,15 @@ ProjectMgr discipline:
       confirmationStates[key] = approved ? "approved" : "cancelled";
       saveConfirmationStates();
       renderMessages();
+      if (approved) {
+        recordConfirmedToolStep({
+          toolName,
+          confirmationId: id,
+          status: "in_progress",
+          summary: `${toolName} confirmed and running.`,
+          details: parameters,
+        });
+      }
       const payload = approved
         ? [
             "VAOFORCE_CONFIRM_EXECUTION",
