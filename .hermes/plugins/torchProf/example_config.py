@@ -24,12 +24,14 @@ BENCH_SERVE_DEFAULT_CONFIG = {
 
 PROFILER_DEFAULT_CONFIG = {
     "profiler": "torch",
-    "torch_profiler_dir": "/app/VAP/workdir/vllm-profile",
+    "torch_profiler_dir": "/app/VAOForce/workdir/vllm-profile",
+    "capture_torch_profiler_dir": "/app/VAOForce/workdir/vllm-profile/capture_traces",
+    "detailed_trace_annotation": True,
     "torch_profiler_record_shapes": True,
     "torch_profiler_with_stack": False,
     "torch_profiler_with_memory": True,
     "torch_profiler_with_flops": False,
     "torch_profiler_use_gzip": True,
-    "delay_iterations": 0,
-    "max_iterations": 10,
+    "delay_iterations": 20,
+    "max_iterations": 50,
 }

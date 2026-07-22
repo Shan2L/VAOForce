@@ -10,14 +10,15 @@ plugins.
 bash install.sh
 ```
 
-The installer writes a VAOForce-ready Hermes config to `~/.hermes/config.yaml` so the
-Hermes setup wizard can be skipped. If a config already exists, it is backed up
-as `config.yaml.vaoforce-backup-<timestamp>`.
+The installer writes a VAOForce-ready Hermes config to `~/.hermes/config.yaml`
+and a VAOForce Hermes identity prompt to `~/.hermes/SOUL.md`, so the Hermes setup
+wizard can be skipped. Existing files are backed up as
+`config.yaml.vaoforce-backup-<timestamp>` and `SOUL.md.vaoforce-backup-<timestamp>`.
 
 When Hermes is not installed yet, `install.sh` installs it with
 `--skip-setup --skip-browser --non-interactive`, then writes the VAOForce config
-directly. This avoids the slow Chromium/Playwright setup path and skips prompts
-for optional system build tools on machines without sudo.
+and soul directly. This avoids the slow Chromium/Playwright setup path and skips
+prompts for optional system build tools on machines without sudo.
 
 VAOForce plugin runtime dependencies are installed into Hermes' own virtual
 environment. If the Hermes Python cannot be auto-detected, set:
@@ -30,6 +31,12 @@ To install dependencies without changing Hermes config:
 
 ```bash
 VAOFORCE_BOOTSTRAP_HERMES_CONFIG=0 bash install.sh
+```
+
+To rewrite Hermes config but keep an existing `~/.hermes/SOUL.md` unchanged:
+
+```bash
+uv run python scripts/bootstrap_hermes_config.py --force --skip-soul
 ```
 
 To also install TraceLens into Hermes' virtual environment for `analysis.md`
@@ -67,17 +74,54 @@ starting again.
 By default, the local proxy exposes `openai/GPT55` to Hermes and forwards to the
 upstream deployment `GPT55`.
 
-To try a different upstream deployment while keeping Hermes config unchanged:
+The recommended way to change models is to keep the public model name stable and
+only change the proxy's upstream target. This avoids rewriting
+`~/.hermes/config.yaml`; Hermes continues to call `openai/GPT55`, and the local
+LiteLLM proxy decides which AMD LLM API deployment receives the request.
+
+### Keep Hermes Config Unchanged
+
+Use this when you only want to change the backend model:
 
 ```bash
 VAOFORCE_API_KEY=<key> \
+VAOFORCE_PROXY_PUBLIC_MODEL=openai/GPT55 \
 VAOFORCE_PROXY_UPSTREAM_MODEL=<upstream-deployment-name> \
+VAOFORCE_PROXY_BASE_URL=https://llm-api.amd.com/OpenAI \
 VAOFORCE_PROXY_ENABLE_GPT55_COMPAT=false \
 uv run python start.py
 ```
 
-To also change the public model name Hermes sends, set both the proxy variable
-and regenerate Hermes config:
+For GPT-5.6 Sol, use:
+
+```bash
+VAOFORCE_API_KEY=<key> \
+VAOFORCE_PROXY_PUBLIC_MODEL=openai/GPT55 \
+VAOFORCE_PROXY_UPSTREAM_MODEL=gpt-5.6-sol \
+VAOFORCE_PROXY_BASE_URL=https://llm-api.amd.com/OpenAI \
+VAOFORCE_PROXY_ENABLE_GPT55_COMPAT=true \
+uv run python start.py
+```
+
+`VAOFORCE_PROXY_ENABLE_GPT55_COMPAT=true` strips unsupported non-default
+temperature values and maps `max_tokens` to `max_completion_tokens` for GPT-5.x
+style deployments. Disable it for non-GPT-5-compatible backends.
+
+For OnPrem `GPT-oss-20B`, use:
+
+```bash
+VAOFORCE_API_KEY=<key> \
+VAOFORCE_PROXY_PUBLIC_MODEL=openai/GPT55 \
+VAOFORCE_PROXY_UPSTREAM_MODEL=GPT-oss-20B \
+VAOFORCE_PROXY_BASE_URL=https://llm-api.amd.com/OnPrem \
+VAOFORCE_PROXY_ENABLE_GPT55_COMPAT=false \
+uv run python start.py
+```
+
+### Change The Public Model Name
+
+Only do this if you also want Hermes to send a different model name to the local
+proxy. The public model name in Hermes config and the proxy must match.
 
 ```bash
 export VAOFORCE_PROXY_PUBLIC_MODEL="openai/MyModel"
@@ -89,6 +133,40 @@ VAOFORCE_PROXY_UPSTREAM_MODEL="MyModel" \
 VAOFORCE_PROXY_ENABLE_GPT55_COMPAT=false \
 uv run python start.py
 ```
+
+### Discover AMD Deployments
+
+The AMD API Gateway exposes discovery endpoints that can be queried with the
+same subscription key used by `VAOFORCE_API_KEY`:
+
+```text
+GET https://llm-api.amd.com/models
+GET https://llm-api.amd.com/api/Home/AvailableDeployment/<model>
+GET https://llm-api.amd.com/api/Home/Deployment/<deployment_id>
+GET https://llm-api.amd.com/api/HealthStatus/Models
+```
+
+For direct smoke testing without changing VAOForce, use:
+
+```bash
+AMD_LLM_SUBSCRIPTION_KEY=<key> \
+python3 scripts/amd_llm_probe.py --model gpt-5.6-sol
+```
+
+The Azure-style deployment path also works when you already know the deployment
+id:
+
+```bash
+AMD_LLM_SUBSCRIPTION_KEY=<key> \
+python3 scripts/amd_llm_probe.py \
+  --mode azure \
+  --deployment-id dvue-aoai-001-gpt-5.6-sol \
+  --model default
+```
+
+Claude models require a Claude-capable deployment and subscription access. The
+OpenAI-compatible `/OpenAI/chat/completions` route is not enough if the gateway
+does not expose the requested Claude model for the current key.
 
 For OnPrem endpoint smoke testing:
 
@@ -127,8 +205,9 @@ experience.
   reusable experience recall/rating.
 - `dockerOp`: confirmed Docker container creation/removal with project workspace
   mounts.
-- `vllmBench` / `torchProf`: vLLM serve, benchmark, torch profiling workflows,
-  polling, reports, and serve cleanup confirmations.
+- `vllmBench` / `vllmSweep` / `torchProf`: vLLM serve, benchmark, parameter
+  sweeps, torch profiling workflows, polling, reports, and serve cleanup
+  confirmations.
 - `traceLens`: TraceLens analysis, trace merge, hardware baseline, perf and
   collective reports.
 - `codeScope`: source analysis, vLLM operator/kernel indexing, runtime signature
@@ -136,6 +215,9 @@ experience.
 - `kernelLab`: isolated kernel workspace generation for correctness and
   benchmark experiments.
 - `tinyUtil`: small container utilities, including vLLM source install/uninstall.
+- `systemManager`: lightweight host/container status checks.
+- `isaEncyclopedia` / `rocProf`: ISA lookup and ROCprof workflows for deeper GPU
+  analysis.
 
 ## Build or Remove vLLM In An Existing Container
 

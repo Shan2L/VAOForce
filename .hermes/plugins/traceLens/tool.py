@@ -726,6 +726,118 @@ def graph_capture_gate(params: dict) -> dict | None:
     return None
 
 
+STANDALONE_HARDWARE_BENCHMARK = r"""
+import argparse
+import json
+import time
+from pathlib import Path
+
+import torch
+
+
+def sync():
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+
+
+def timed(fn, warmup: int, rep: int) -> float:
+    for _ in range(max(0, warmup)):
+        fn()
+    sync()
+    start = time.perf_counter()
+    for _ in range(max(1, rep)):
+        fn()
+    sync()
+    return (time.perf_counter() - start) / max(1, rep)
+
+
+def matmul_tflops(device: torch.device, dtype: torch.dtype, warmup: int, rep: int, size: int) -> dict:
+    a = torch.randn((size, size), device=device, dtype=dtype)
+    b = torch.randn((size, size), device=device, dtype=dtype)
+    def run():
+        return a @ b
+    seconds = timed(run, warmup, rep)
+    # GEMM FLOPs = 2MNK for square matrices.
+    tflops = (2 * size * size * size) / seconds / 1e12
+    return {"size": size, "dtype": str(dtype), "seconds": seconds, "tflops": tflops}
+
+
+def bandwidth_gbps(device: torch.device, warmup: int, rep: int, elements: int) -> dict:
+    x = torch.randn((elements,), device=device, dtype=torch.float32)
+    y = torch.empty_like(x)
+    def run():
+        y.copy_(x)
+        return y
+    seconds = timed(run, warmup, rep)
+    # One read + one write.
+    bytes_moved = x.numel() * x.element_size() * 2
+    return {
+        "elements": elements,
+        "seconds": seconds,
+        "gbps": bytes_moved / seconds / 1e9,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--device", type=int, default=0)
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--platform", default="gpu")
+    parser.add_argument("--warmup", type=int, default=10)
+    parser.add_argument("--rep", type=int, default=50)
+    parser.add_argument("--skip-vector", action="store_true")
+    parser.add_argument("--skip-bandwidth", action="store_true")
+    parser.add_argument("--matmul-size", type=int, default=4096)
+    parser.add_argument("--bandwidth-elements", type=int, default=134217728)
+    args = parser.parse_args()
+    if not torch.cuda.is_available():
+        raise RuntimeError("torch.cuda is not available; cannot benchmark ROCm GPU.")
+    device = torch.device(f"cuda:{args.device}")
+    torch.cuda.set_device(device)
+    measurements = {
+        "schema_version": "vaoforce_standalone_hardware_baseline_v1",
+        "backend": "standalone_torch",
+        "platform": args.platform,
+        "device": args.device,
+        "torch_version": torch.__version__,
+        "torch_hip_version": getattr(torch.version, "hip", None),
+        "device_name": torch.cuda.get_device_name(device),
+        "created_at": time.time(),
+        "notes": [
+            "Generated without importing TraceLens.",
+            "This is a VAOForce standalone hardware baseline. If TraceLens analysis rejects this schema, rerun with benchmark_backend=tracelens.",
+        ],
+    }
+    if not args.skip_vector:
+        vector = {}
+        for name, dtype in (("fp16", torch.float16), ("bf16", torch.bfloat16), ("fp32", torch.float32)):
+            try:
+                vector[name] = matmul_tflops(device, dtype, args.warmup, args.rep, args.matmul_size)
+            except Exception as exc:
+                vector[name] = {"error": str(exc)}
+        measurements["vector_tflops"] = vector
+        # Common aliases for downstream consumers that expect peak-like numbers.
+        measurements["peak_tflops"] = {
+            key: value.get("tflops")
+            for key, value in vector.items()
+            if isinstance(value, dict) and value.get("tflops") is not None
+        }
+    if not args.skip_bandwidth:
+        measurements["hbm_bandwidth"] = bandwidth_gbps(
+            device, args.warmup, args.rep, args.bandwidth_elements
+        )
+        measurements["hbm_bandwidth_gbps"] = measurements["hbm_bandwidth"].get("gbps")
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(measurements, indent=2), encoding="utf-8")
+    print(json.dumps(measurements, indent=2))
+
+
+if __name__ == "__main__":
+    main()
+"""
+
+
 def validate_trace_merge_request(params: dict) -> str | None:
     if params.get("confirmed") is not True:
         return (
@@ -1420,7 +1532,37 @@ def run_tracelens_hardware_benchmark(params, **kwargs):
             }
         )
     container_name = params.get("container_name")
-    if not container_name and not tracelens_available():
+    requested_backend = params.get("benchmark_backend") or "auto"
+    backend = requested_backend
+    if (
+        not container_name
+        and requested_backend in {"auto", "tracelens"}
+        and not tracelens_available()
+    ):
+        if requested_backend == "auto":
+            backend = "standalone"
+        else:
+            return json.dumps(
+                {
+                    "success": False,
+                    "error": (
+                        "TraceLens is not installed in the Hermes Python environment for host-mode benchmark. "
+                        "Use benchmark_backend=standalone or run: VAOFORCE_INSTALL_TRACELENS=1 bash install.sh"
+                    ),
+                }
+            )
+    if not container_name and backend == "standalone":
+        # Standalone host mode still needs torch with ROCm in the Hermes Python env.
+        try:
+            import torch  # noqa: F401
+        except Exception as exc:
+            return json.dumps(
+                {
+                    "success": False,
+                    "error": f"Standalone host benchmark requires torch in Hermes Python: {exc}",
+                }
+            )
+    if not container_name and backend == "tracelens" and not tracelens_available():
         return json.dumps(
             {
                 "success": False,
@@ -1430,7 +1572,36 @@ def run_tracelens_hardware_benchmark(params, **kwargs):
                 ),
             }
         )
-    if container_name and not params.get("skip_dependency_check"):
+    if (
+        container_name
+        and requested_backend == "auto"
+        and params.get("skip_dependency_check")
+    ):
+        # skip_dependency_check should skip hard dependency blocking, not disable
+        # backend auto-detection. If TraceLens is absent but torch is present,
+        # prefer the standalone backend instead of launching a command that is
+        # guaranteed to fail with ModuleNotFoundError.
+        try:
+            deps = check_container_tracelens_deps(
+                container_name,
+                params.get("python_executable") or "python3",
+            )
+            if deps.get("ok"):
+                backend = "tracelens"
+            elif deps.get("checks", {}).get("torch", {}).get("ok"):
+                backend = "standalone"
+            else:
+                return json.dumps(
+                    {
+                        "success": False,
+                        "error": "Container is missing torch required by standalone hardware benchmark.",
+                        "dependencies": deps,
+                    }
+                )
+        except Exception:
+            # Preserve the old skip behavior if the probe itself cannot run.
+            backend = "tracelens"
+    elif container_name and not params.get("skip_dependency_check"):
         try:
             deps = check_container_tracelens_deps(
                 container_name,
@@ -1438,7 +1609,33 @@ def run_tracelens_hardware_benchmark(params, **kwargs):
             )
         except Exception as exc:
             return json.dumps({"success": False, "error": str(exc)})
-        if not deps["ok"]:
+        if requested_backend == "auto" and not deps["ok"]:
+            torch_ok = deps.get("checks", {}).get("torch", {}).get("ok")
+            triton_ok = deps.get("checks", {}).get("triton", {}).get("ok")
+            if torch_ok:
+                backend = "standalone"
+            else:
+                return json.dumps(
+                    {
+                        "success": False,
+                        "error": "Container is missing torch required by standalone hardware benchmark.",
+                        "dependencies": deps,
+                        "next_action": build_container_tracelens_install_next_action(
+                            params, deps
+                        ),
+                    }
+                )
+        elif requested_backend == "standalone":
+            torch_ok = deps.get("checks", {}).get("torch", {}).get("ok")
+            if not torch_ok:
+                return json.dumps(
+                    {
+                        "success": False,
+                        "error": "Container is missing torch required by standalone hardware benchmark.",
+                        "dependencies": deps,
+                    }
+                )
+        elif not deps["ok"]:
             return json.dumps(
                 {
                     "success": False,
@@ -1471,15 +1668,28 @@ def run_tracelens_hardware_benchmark(params, **kwargs):
         else str(workflow_root() / f"{workflow_id}.log")
     )
     python_executable = params.get("python_executable") or "python3"
-    cmd = [
-        python_executable if container_name else sys.executable,
-        "-m",
-        "TraceLens.PerfModel.benchmarking.microbench",
-        "--device",
-        str(params.get("device", 0)),
-        "--output",
-        str(output_path),
-    ]
+    if backend == "standalone":
+        cmd = [
+            python_executable if container_name else sys.executable,
+            "-c",
+            STANDALONE_HARDWARE_BENCHMARK,
+            "--device",
+            str(params.get("device", 0)),
+            "--output",
+            str(output_path),
+            "--platform",
+            str(params.get("platform") or "gpu"),
+        ]
+    else:
+        cmd = [
+            python_executable if container_name else sys.executable,
+            "-m",
+            "TraceLens.PerfModel.benchmarking.microbench",
+            "--device",
+            str(params.get("device", 0)),
+            "--output",
+            str(output_path),
+        ]
     if params.get("warmup") is not None:
         cmd.extend(["--warmup", str(params["warmup"])])
     if params.get("rep") is not None:
@@ -1501,6 +1711,8 @@ def run_tracelens_hardware_benchmark(params, **kwargs):
         "container_name": container_name,
         "output_path": str(output_path),
         "log_file": str(log_file),
+        "benchmark_backend": backend,
+        "requested_benchmark_backend": requested_backend,
         "updated_at": time.time(),
     }
     write_status(status_file, status)

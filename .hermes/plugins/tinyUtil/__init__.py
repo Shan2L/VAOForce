@@ -9,7 +9,9 @@ for path in (PLUGIN_ROOT, APP_ROOT):
         sys.path.insert(0, path_str)
 
 from .schema import (
+    CHECK_TRACELENS_VLLM_PATCH_SCHEMA,
     INSTALL_VLLM_FROM_SOURCE_IN_CONTAINER_SCHEMA,
+    PATCH_TRACELENS_VLLM_IN_CONTAINER_SCHEMA,
     POLL_DOCKER_IMAGE_PULL_SCHEMA,
     POLL_VLLM_SOURCE_INSTALL_SCHEMA,
     POLL_VLLM_UNINSTALL_SCHEMA,
@@ -17,7 +19,9 @@ from .schema import (
     UNINSTALL_VLLM_IN_CONTAINER_SCHEMA,
 )
 from .tool import (
+    check_tracelens_vllm_patch,
     install_vllm_from_source_in_container,
+    patch_tracelens_vllm_in_container,
     poll_docker_image_pull,
     poll_vllm_source_install,
     poll_vllm_uninstall,
@@ -42,6 +46,20 @@ def register(ctx):
         schema=POLL_VLLM_SOURCE_INSTALL_SCHEMA,
         handler=poll_vllm_source_install,
         description="Poll vLLM source installation running inside a container.",
+    )
+    ctx.register_tool(
+        name="check_tracelens_vllm_patch",
+        toolset="tinyUtil",
+        schema=CHECK_TRACELENS_VLLM_PATCH_SCHEMA,
+        handler=check_tracelens_vllm_patch,
+        description="Check whether container vLLM has TraceLens graph-capture profiling patch.",
+    )
+    ctx.register_tool(
+        name="patch_tracelens_vllm_in_container",
+        toolset="tinyUtil",
+        schema=PATCH_TRACELENS_VLLM_IN_CONTAINER_SCHEMA,
+        handler=patch_tracelens_vllm_in_container,
+        description="Apply TraceLens vLLM graph-capture profiling patch inside a container.",
     )
     ctx.register_tool(
         name="uninstall_vllm_in_container",

@@ -2,6 +2,7 @@ from dataclasses import dataclass
 import json
 import multiprocessing
 import os
+import re
 import shlex
 import socket
 import time
@@ -15,7 +16,11 @@ from vaoforce_common.docker_runtime import (
 from vaoforce_common import vaoforce_workspace
 from vllmBench.example_config import (
     BENCH_SERVE_DEFAULT_CONFIG,
+    VLLM_LATENCY_DEFAULT_CONFIG,
+    VLLM_THROUGHPUT_DEFAULT_CONFIG,
 )  # pyright: ignore[reportMissingImports]
+
+CLI_FLAG_RE = re.compile(r"^-{1,2}[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
 def get_bench_serve_example_config(params, **kwargs):
@@ -36,16 +41,35 @@ def get_bench_serve_example_config(params, **kwargs):
     )
 
 
+def get_vllm_benchmark_example_config(params, **kwargs):
+    del params, kwargs
+    return json.dumps(
+        {
+            "success": True,
+            "config": {
+                "throughput": VLLM_THROUGHPUT_DEFAULT_CONFIG,
+                "latency": VLLM_LATENCY_DEFAULT_CONFIG,
+            },
+            "instructions": (
+                "Use bench_vllm_throughput for `vllm bench throughput` and "
+                "bench_vllm_latency for `vllm bench latency`. bench_cfg keys are CLI flags; "
+                "use null for boolean flags and JSON numbers for numeric values."
+            ),
+        },
+        ensure_ascii=False,
+    )
+
+
 def validate_cfg(name: str, cfg) -> str | None:
     if cfg is None:
         return None
     if not isinstance(cfg, dict):
         return f"{name} must be an object mapping CLI flags to values."
     invalid_keys = [
-        key for key in cfg if not isinstance(key, str) or not key.startswith("-")
+        key for key in cfg if not isinstance(key, str) or not CLI_FLAG_RE.match(key)
     ]
     if invalid_keys:
-        return f"{name} keys must be CLI flags starting with '-' or '--'. Invalid keys: {invalid_keys}"
+        return f"{name} keys must be simple CLI flags matching {CLI_FLAG_RE.pattern}. Invalid keys: {invalid_keys}"
     return None
 
 
@@ -54,8 +78,10 @@ def build_args(params: dict) -> str:
     for key, value in (params or {}).items():
         if value is None:
             args.append(str(key))
-        else:
+        elif str(key).startswith("--"):
             args.append(f"{key}={shlex.quote(str(value))}")
+        else:
+            args.append(f"{key} {shlex.quote(str(value))}")
     return " ".join(args)
 
 
@@ -194,6 +220,77 @@ def validate_confirmation(params: dict) -> str | None:
     return None
 
 
+def launch_direct_vllm_bench(params: dict, bench_type: str, default_cfg: dict) -> str:
+    validation_error = validate_confirmation(params)
+    if validation_error:
+        return validation_error
+    container_name = params.get("container_name")
+    model = params.get("model")
+    if not container_name or not model:
+        return json.dumps(
+            {"success": False, "error": "container_name and model are required"},
+            ensure_ascii=False,
+        )
+    bench_cfg = params.get("bench_cfg") or default_cfg
+    cfg_error = validate_cfg("bench_cfg", bench_cfg)
+    if cfg_error:
+        return json.dumps({"success": False, "error": cfg_error}, ensure_ascii=False)
+    workflow_id = f"vllm-{bench_type}-{uuid.uuid4().hex[:12]}"
+    status_file = os.path.join(workflow_dir(), f"{workflow_id}.status.json")
+    log_file = (
+        params.get("log_file") or f"/app/VAOForce/workdir/VAOFORCE_{bench_type}.log"
+    )
+    command = (
+        f"vllm bench {bench_type} --model {shlex.quote(model)} "
+        f"{build_args(bench_cfg)}"
+    )
+    status = {
+        "success": True,
+        "workflow_id": workflow_id,
+        "stage": "running",
+        "benchmark_type": bench_type,
+        "container_name": container_name,
+        "model": model,
+        "command": command,
+        "log_file": log_file,
+        "updated_at": time.time(),
+    }
+    write_status(status_file, status)
+    try:
+        pid = container_exec_async(container_name, command, log_file)
+    except RuntimeError as exc:
+        status.update({"success": False, "stage": "failed", "error": str(exc)})
+        write_status(status_file, status)
+        return json.dumps(status, ensure_ascii=False)
+    status.update({"pid": pid, "updated_at": time.time()})
+    write_status(status_file, status)
+    return json.dumps(
+        {
+            "success": True,
+            "workflow_id": workflow_id,
+            "pid": pid,
+            "status_file": status_file,
+            "container_name": container_name,
+            "benchmark_type": bench_type,
+            "log_file": log_file,
+            "command": command,
+        },
+        ensure_ascii=False,
+    )
+
+
+def bench_vllm_throughput(params, **kwargs):
+    del kwargs
+    return launch_direct_vllm_bench(
+        params, "throughput", VLLM_THROUGHPUT_DEFAULT_CONFIG
+    )
+
+
+def bench_vllm_latency(params, **kwargs):
+    del kwargs
+    return launch_direct_vllm_bench(params, "latency", VLLM_LATENCY_DEFAULT_CONFIG)
+
+
 def build_stop_vllm_next_action(status: dict, stop_tool_name: str) -> dict | None:
     if (
         status.get("stop_vllm_prompted")
@@ -320,6 +417,22 @@ def poll_vllm_job(params, **kwargs):
         try:
             with open(params["status_file"], "r", encoding="utf-8") as f:
                 status = json.load(f)
+            if (
+                status.get("pid")
+                and status.get("container_name")
+                and status.get("stage") == "running"
+            ):
+                pid_status = container_pid_status(
+                    status["container_name"],
+                    status["pid"],
+                    status.get("log_file"),
+                    params.get("tail_lines") or 80,
+                )
+                status["process_status"] = pid_status
+                if pid_status.get("completed"):
+                    status["stage"] = "completed"
+                    status["updated_at"] = time.time()
+                    write_status(params["status_file"], status)
             next_action = build_stop_vllm_next_action(status, "stop_vllm_serve")
             if next_action:
                 status["stop_vllm_prompted"] = True

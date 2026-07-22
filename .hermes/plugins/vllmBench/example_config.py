@@ -21,3 +21,21 @@ BENCH_SERVE_DEFAULT_CONFIG = {
         "--request-rate": "inf",
     },
 }
+
+
+VLLM_THROUGHPUT_DEFAULT_CONFIG = {
+    "--input-len": 2048,
+    "--output-len": 128,
+    "--num-prompts": 64,
+    "--trust-remote-code": None,
+    "--tensor-parallel-size": 2,
+}
+
+
+VLLM_LATENCY_DEFAULT_CONFIG = {
+    "--input-len": 2048,
+    "--output-len": 128,
+    "--batch-size": 1,
+    "--trust-remote-code": None,
+    "--tensor-parallel-size": 2,
+}

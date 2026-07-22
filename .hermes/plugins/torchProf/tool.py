@@ -2,6 +2,7 @@ from dataclasses import dataclass
 import json
 import multiprocessing
 import os
+import re
 import shlex
 import socket
 import time
@@ -13,12 +14,16 @@ from vaoforce_common.docker_runtime import (
     container_exec_async,
     container_pid_status,
     container_terminate_pid,
+    get_docker_client,
 )
 from vaoforce_common import vaoforce_workspace
 from torchProf.example_config import (
     BENCH_SERVE_DEFAULT_CONFIG,
     PROFILER_DEFAULT_CONFIG,
 )  # pyright: ignore[reportMissingImports]
+
+CLI_FLAG_RE = re.compile(r"^-{1,2}[A-Za-z0-9][A-Za-z0-9_-]*$")
+PROFILER_KEY_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 
 
 def get_bench_serve_example_config(params, **kwargs):
@@ -51,9 +56,13 @@ def get_torch_profiler_example_config(params, **kwargs):
                 "and bench_cfg, profiler_cfg keys should not start with '-' or '--'. "
                 "For example, {'profiler': 'torch'} becomes "
                 "`--profiler-config.profiler=torch`. Use JSON booleans and numbers "
-                "for boolean/numeric values, not strings. Do not change "
-                "torch_profiler_dir unless you also update the container mount/output "
-                "collection path; changing it may make profiler traces unavailable."
+                "for boolean/numeric values, not strings. The default config now includes "
+                "capture_torch_profiler_dir and detailed_trace_annotation for TraceLens "
+                "graph replay + capture analysis. These keys require a vLLM build patched "
+                "with TraceLens profiling support; if vLLM serve rejects them, remove those "
+                "two keys or use a patched vLLM image. Do not change torch_profiler_dir or "
+                "capture_torch_profiler_dir unless you also update the container mount/output "
+                "collection path; changing them may make traces unavailable."
             ),
         }
     )
@@ -65,10 +74,10 @@ def validate_cfg(name: str, cfg) -> str | None:
     if not isinstance(cfg, dict):
         return f"{name} must be an object mapping CLI flags to values."
     invalid_keys = [
-        key for key in cfg if not isinstance(key, str) or not key.startswith("-")
+        key for key in cfg if not isinstance(key, str) or not CLI_FLAG_RE.match(key)
     ]
     if invalid_keys:
-        return f"{name} keys must be CLI flags starting with '-' or '--'. Invalid keys: {invalid_keys}"
+        return f"{name} keys must be simple CLI flags matching {CLI_FLAG_RE.pattern}. Invalid keys: {invalid_keys}"
     return None
 
 
@@ -95,14 +104,53 @@ def validate_profiler_cfg(cfg) -> str | None:
     if not isinstance(cfg, dict):
         return "profiler_cfg must be an object mapping profiler config keys to values."
     invalid_keys = [
-        key for key in cfg if not isinstance(key, str) or key.startswith("-")
+        key for key in cfg if not isinstance(key, str) or not PROFILER_KEY_RE.match(key)
     ]
     if invalid_keys:
         return (
-            "profiler_cfg keys must not start with '-' or '--'; they are converted "
+            "profiler_cfg keys must be simple names; they are converted "
             f"to --profiler-config.<key>. Invalid keys: {invalid_keys}"
         )
     return None
+
+
+def check_tracelens_vllm_patch(
+    container_name: str, python_executable: str = "python3"
+) -> dict:
+    script = r"""
+import importlib.util
+import json
+from pathlib import Path
+spec = importlib.util.find_spec("vllm")
+if not spec or not spec.origin:
+    print(json.dumps({"ok": False, "error": "vLLM import spec not found"}))
+    raise SystemExit(0)
+profiler_path = Path(spec.origin).resolve().parent / "config" / "profiler.py"
+if not profiler_path.exists():
+    print(json.dumps({"ok": False, "error": f"profiler.py not found: {profiler_path}"}))
+    raise SystemExit(0)
+text = profiler_path.read_text(encoding="utf-8", errors="replace")
+missing = [
+    key for key in ("capture_torch_profiler_dir", "detailed_trace_annotation")
+    if key not in text
+]
+print(json.dumps({
+    "ok": not missing,
+    "profiler_path": str(profiler_path),
+    "missing": missing,
+}))
+"""
+    docker_client = get_docker_client()
+    container = docker_client.containers.get(container_name)
+    command = f"{shlex.quote(python_executable)} -c {shlex.quote(script)}"
+    result = container.exec_run(f"bash -lc {shlex.quote(command)}")
+    output = getattr(result, "output", b"").decode("utf-8", errors="replace").strip()
+    if getattr(result, "exit_code", 1) != 0:
+        return {"ok": False, "error": output or "patch check command failed"}
+    try:
+        return json.loads(output.splitlines()[-1])
+    except (IndexError, json.JSONDecodeError) as exc:
+        return {"ok": False, "error": str(exc), "output": output}
 
 
 def wait_port_ready(port: int, timeout: int = 1800) -> bool:
@@ -223,12 +271,25 @@ def profiler_trace_dir_from_args(profiler_args: str) -> str | None:
     return None
 
 
+def profiler_capture_dir_from_args(profiler_args: str) -> str | None:
+    parts = shlex.split(profiler_args or "")
+    for index, part in enumerate(parts):
+        if part == "--profiler-config.capture_torch_profiler_dir" and index + 1 < len(
+            parts
+        ):
+            return parts[index + 1]
+        if part.startswith("--profiler-config.capture_torch_profiler_dir="):
+            return part.split("=", 1)[1]
+    return None
+
+
 def render_torch_profile_report(status: dict, status_file: str) -> str:
     workflow_id = status.get("workflow_id")
     full_model_path = status.get("full_model_path") or "unknown"
     bench_status = status.get("bench_status") or {}
     rows = extract_benchmark_rows(bench_status.get("log_tail") or "")
     trace_dir = profiler_trace_dir_from_args(status.get("profiler_args") or "")
+    capture_dir = profiler_capture_dir_from_args(status.get("profiler_args") or "")
     lines = [
         f"# vLLM Torch Profiling Report: `{workflow_id}`",
         "",
@@ -241,6 +302,7 @@ def render_torch_profile_report(status: dict, status_file: str) -> str:
         f"- Serve port: `{status.get('serve_port')}`",
         f"- Serve PID: `{status.get('serve_pid')}`",
         f"- Benchmark PID: `{status.get('bench_pid')}`",
+        f"- Execution mode: `{status.get('profiling_execution_mode') or 'unknown'}`",
         "",
         "## Benchmark Metrics",
         "",
@@ -250,6 +312,7 @@ def render_torch_profile_report(status: dict, status_file: str) -> str:
         "",
         f"- Status file: `{status_file}`",
         f"- Torch profiler trace directory: `{trace_dir or 'unknown'}`",
+        f"- TraceLens graph capture directory: `{capture_dir or 'not configured'}`",
         f"- Serve log: `{status.get('serve_log_file')}`",
         f"- Benchmark log: `{status.get('bench_log_file')}`",
         "",
@@ -275,6 +338,7 @@ def render_torch_profile_report(status: dict, status_file: str) -> str:
         "",
         "- This report is generated from the workflow status file and benchmark log tail.",
         "- Use the profiler trace directory for Chrome trace / torch profiler inspection.",
+        "- If the graph capture directory exists, pass it to TraceLens analysis as `capture_folder`.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -317,6 +381,7 @@ class TorchProfilerParams:
     serve_log_file: str
     bench_log_file: str
     ready_timeout: int = 1800
+    profiling_execution_mode: str = "unknown"
 
 
 def run_bench_serve(params: TorchProfilerParams):
@@ -330,6 +395,7 @@ def run_bench_serve(params: TorchProfilerParams):
         "container_name": params.container_name,
         "serve_port": params.serve_port,
         "full_model_path": params.full_model_path,
+        "profiling_execution_mode": params.profiling_execution_mode,
         "profiler_args": params.profiler_args,
         "serve_cmd": serve_cmd,
         "bench_cmd": bench_cmd,
@@ -598,9 +664,60 @@ def vllm_torch_profiling_tool(params, **kwargs):
         )
 
     full_model_path = os.path.join(model_path, model_name)
-    serve_cfg = params.get("serve_cfg", BENCH_SERVE_DEFAULT_CONFIG.get("serve_cfg"))
+    profiling_execution_mode = params.get("profiling_execution_mode")
+    if profiling_execution_mode not in {"eager", "graph"}:
+        return json.dumps(
+            {
+                "success": False,
+                "error": "Ask the user to choose profiling_execution_mode: eager or graph before profiling.",
+                "next_action": {
+                    "summary": (
+                        "Before vLLM torch profiling, ask whether to run eager mode "
+                        "(adds --enforce-eager) or graph mode (requires TraceLens vLLM patch)."
+                    ),
+                    "choices": ["eager", "graph"],
+                },
+            },
+            ensure_ascii=False,
+        )
+    serve_cfg = dict(
+        params.get("serve_cfg", BENCH_SERVE_DEFAULT_CONFIG.get("serve_cfg"))
+    )
     bench_cfg = params.get("bench_cfg", BENCH_SERVE_DEFAULT_CONFIG.get("bench_cfg"))
-    profiler_cfg = params.get("profiler_cfg", PROFILER_DEFAULT_CONFIG)
+    profiler_cfg = {
+        **PROFILER_DEFAULT_CONFIG,
+        **(params.get("profiler_cfg") or {}),
+    }
+    if profiling_execution_mode == "eager":
+        serve_cfg["--enforce-eager"] = None
+        profiler_cfg.pop("capture_torch_profiler_dir", None)
+        profiler_cfg.pop("detailed_trace_annotation", None)
+    else:
+        patch_status = check_tracelens_vllm_patch(
+            container_name, params.get("python_executable") or "python3"
+        )
+        if not patch_status.get("ok"):
+            return json.dumps(
+                {
+                    "success": False,
+                    "error": "Graph profiling requires the TraceLens vLLM patch before running.",
+                    "patch_status": patch_status,
+                    "next_action": {
+                        "tool_name": "patch_tracelens_vllm_in_container",
+                        "summary": (
+                            "Apply the TraceLens vLLM patch in the target container, then retry "
+                            "vllm_torch_profiling with profiling_execution_mode=graph."
+                        ),
+                        "parameters": {
+                            "container_name": container_name,
+                            "source_dir": "/app/vllm",
+                            "reinstall": False,
+                            "confirmed": False,
+                        },
+                    },
+                },
+                ensure_ascii=False,
+            )
     cfg_error = (
         validate_cfg("serve_cfg", serve_cfg)
         or validate_cfg("bench_cfg", bench_cfg)
@@ -628,6 +745,7 @@ def vllm_torch_profiling_tool(params, **kwargs):
         serve_log_file=serve_log_file,
         bench_log_file=bench_log_file,
         ready_timeout=int(params.get("ready_timeout") or 1800),
+        profiling_execution_mode=profiling_execution_mode,
     )
     process = multiprocessing.Process(target=run_bench_serve, args=(workflow_params,))
     process.start()
@@ -636,9 +754,10 @@ def vllm_torch_profiling_tool(params, **kwargs):
         step_id=f"torch-prof-{workflow_id}",
         title=f"{model_name} torch profiling",
         status="in_progress",
-        summary=f"Started torch profiling workflow for {model_name}.",
+        summary=f"Started {profiling_execution_mode} torch profiling workflow for {model_name}.",
         details=(
             f"Container {container_name}, model {full_model_path}, serve port {serve_port}. "
+            f"execution_mode={profiling_execution_mode}; "
             f"workflow_id={workflow_id}, workflow_pid={process.pid}."
         ),
         artifacts=[

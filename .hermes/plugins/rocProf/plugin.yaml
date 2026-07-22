@@ -1,0 +1,8 @@
+name: rocProf
+version: "0.1.0"
+description: >-
+  rocProf owns rocprofv3-based single-operator performance analysis:
+  querying PMC counters, collecting selected PMC counters, collecting PC
+  sampling, collecting focused ATT/thread traces, and sweeping target CUs.
+  Use it after kernelLab correctness/benchmark evidence to explain
+  bottlenecks before promotion.

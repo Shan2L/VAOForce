@@ -1,1888 +1,20 @@
-import io
 import csv
-import gzip
 import json
-import multiprocessing
-import os
-import re
 import shlex
-import sqlite3
-import tarfile
+import shutil
+import subprocess
 import time
 from pathlib import Path
-from urllib.error import URLError
-from urllib.request import Request, urlopen
 
-from vaoforce_common.docker_runtime import (
-    container_exec_async,
-    container_pid_status,
-    container_terminate_pid,
-    get_docker_client,
+from codeScope.tool import (
+    build_op_report,
+    create_workspace_from_report as _legacy_create_workspace_from_report,
+    shape_missing_response,
+    slugify,
 )
-from vaoforce_common import vaoforce_workspace
 
-CONTAINER_HELPER_DIR = "/app/VAOForce/workdir/kernel_lab_tools"
-
-
-SUPPORTED_TEMPLATES = {
-    "rms_norm": {
-        "terms": ["rms_norm", "RMSNorm"],
-        "default_shape": {"x": [2048, 4096]},
-    },
-    "rotary_embedding": {
-        "terms": ["rotary_embedding", "apply_rotary_emb", "rotary_emb"],
-        "default_shape": {
-            "q": [2048, 32, 128],
-            "k": [2048, 8, 128],
-            "positions": [2048],
-        },
-    },
-    "silu_and_mul": {
-        "terms": ["silu_and_mul", "SiLUAndMul", "fused_silu"],
-        "default_shape": {"x": [2048, 4096], "gate": [2048, 4096]},
-    },
-}
-
-
-OP_CAPTURE_HELPER = r"""
-import functools
-import json
-import os
-import sys
-import threading
-import time
-
-
-_LOCK = threading.Lock()
-_COUNTS = {}
-
-
-def _tensor_summary(value):
-    if not hasattr(value, "shape") or not hasattr(value, "dtype"):
-        return None
-    return {
-        "shape": list(value.shape),
-        "dtype": str(value.dtype),
-        "stride": list(value.stride()) if hasattr(value, "stride") else None,
-        "device": str(value.device) if hasattr(value, "device") else None,
-        "requires_grad": bool(getattr(value, "requires_grad", False)),
-    }
-
-
-def _value_summary(value):
-    tensor = _tensor_summary(value)
-    if tensor is not None:
-        return {"kind": "tensor", **tensor}
-    if isinstance(value, (int, float, str, bool)) or value is None:
-        return {"kind": "scalar", "value": value}
-    if isinstance(value, (list, tuple)):
-        return {"kind": type(value).__name__, "items": [_value_summary(v) for v in value[:8]]}
-    return {"kind": type(value).__name__, "repr": repr(value)[:240]}
-
-
-def _write_sample(name, args, kwargs):
-    output = os.environ.get("VAOFORCE_CAPTURE_OUTPUT")
-    if not output:
-        return
-    max_calls = int(os.environ.get("VAOFORCE_CAPTURE_MAX_CALLS", "8"))
-    with _LOCK:
-        count = _COUNTS.get(name, 0)
-        if count >= max_calls:
-            return
-        _COUNTS[name] = count + 1
-        sample = {
-            "op": name,
-            "call_index": count,
-            "pid": os.getpid(),
-            "time": time.time(),
-            "args": [_value_summary(v) for v in args],
-            "kwargs": {k: _value_summary(v) for k, v in kwargs.items()},
-        }
-        os.makedirs(os.path.dirname(output), exist_ok=True)
-        with open(output, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(sample, ensure_ascii=False) + "\n")
-
-
-def _wrap(module, name):
-    fn = getattr(module, name, None)
-    if not callable(fn) or getattr(fn, "__vaoforce_wrapped__", False):
-        return False
-
-    @functools.wraps(fn)
-    def wrapped(*args, **kwargs):
-        _write_sample(name, args, kwargs)
-        return fn(*args, **kwargs)
-
-    wrapped.__vaoforce_wrapped__ = True
-    setattr(module, name, wrapped)
-    return True
-
-
-def install():
-    target = os.environ.get("VAOFORCE_CAPTURE_OP", "").strip()
-    if not target:
-        return
-    names_by_target = {
-        "rms_norm": ["rms_norm", "fused_add_rms_norm"],
-        "rotary_embedding": ["rotary_embedding", "batched_rotary_embedding"],
-        "apply_rotary_emb": ["rotary_embedding", "batched_rotary_embedding"],
-        "silu_and_mul": ["silu_and_mul"],
-    }
-    names = names_by_target.get(target, [target])
-    try:
-        import vllm._custom_ops as custom_ops
-    except Exception as exc:
-        print(f"VAOFORCE_CAPTURE failed to import vllm._custom_ops: {exc}", file=sys.stderr, flush=True)
-        return
-    installed = [name for name in names if _wrap(custom_ops, name)]
-    print(f"VAOFORCE_CAPTURE installed wrappers: {installed}", flush=True)
-
-
-install()
-"""
-
-
-SITE_CUSTOMIZE = """import vaoforce_op_capture\n"""
-
-
-def vaoforce_home() -> Path:
-    return vaoforce_workspace()
-
-
-def workflow_root() -> Path:
-    path = vaoforce_home() / "logs" / "kernelLab_workflows"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def write_status(path: Path, payload: dict) -> None:
-    tmp = path.with_suffix(f"{path.suffix}.tmp")
-    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
-
-
-def read_status(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def slugify(value: str) -> str:
-    cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", value).strip("_")
-    return cleaned[:80] or "kernel"
-
-
-def infer_template(kernel_name: str, explicit: str | None = None) -> str | None:
-    if explicit:
-        return explicit
-    lowered = kernel_name.lower()
-    for template, data in SUPPORTED_TEMPLATES.items():
-        if any(term.lower() in lowered for term in data["terms"]):
-            return template
-    return None
-
-
-def search_vllm_wrappers(
-    vllm_repo: Path, template: str, kernel_name: str
-) -> list[dict]:
-    terms = sorted(
-        set(SUPPORTED_TEMPLATES.get(template, {}).get("terms", []) + [kernel_name])
-    )
-    roots = [
-        vllm_repo / "vllm" / "_custom_ops.py",
-        vllm_repo / "vllm" / "model_executor" / "layers",
-        vllm_repo / "vllm" / "model_executor" / "models",
-    ]
-    files = []
-    for root in roots:
-        if root.is_file():
-            files.append(root)
-        elif root.is_dir():
-            files.extend(root.rglob("*.py"))
-
-    matches = []
-    for path in files:
-        try:
-            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
-        except OSError:
-            continue
-        for index, line in enumerate(lines, start=1):
-            if any(term in line for term in terms):
-                start = max(1, index - 3)
-                end = min(len(lines), index + 3)
-                matches.append(
-                    {
-                        "path": str(path),
-                        "line": index,
-                        "match": line.strip(),
-                        "context": "\n".join(lines[start - 1 : end]),
-                    }
-                )
-                if len(matches) >= 30:
-                    return matches
-    return matches
-
-
-SEARCH_VLLM_WRAPPERS_HELPER = r"""
-import argparse
-import ast
-import importlib
-import importlib.metadata
-import json
-import sys
-from pathlib import Path
-
-
-def validate_vllm_package(package_dir: Path) -> None:
-    required = [
-        package_dir / "__init__.py",
-        package_dir / "_custom_ops.py",
-        package_dir / "model_executor" / "layers",
-        package_dir / "model_executor" / "models",
-    ]
-    missing = [str(path) for path in required if not path.exists()]
-    if missing:
-        raise FileNotFoundError(
-            "Resolved vLLM package is missing expected files/directories: "
-            + ", ".join(missing)
-        )
-
-
-def imported_vllm_info() -> dict:
-    module = importlib.import_module("vllm")
-    package_dir = Path(module.__file__).resolve().parent
-    validate_vllm_package(package_dir)
-    try:
-        dist = importlib.metadata.distribution("vllm")
-        distribution = {
-            "name": dist.metadata.get("Name"),
-            "version": dist.version,
-            "location": str(Path(dist.locate_file("")).resolve()),
-        }
-    except Exception:
-        distribution = None
-    # Validate important modules import from the same package tree. This avoids
-    # mixing a source checkout with another installed vLLM.
-    custom_ops = importlib.import_module("vllm._custom_ops")
-    layers = importlib.import_module("vllm.model_executor.layers")
-    imported_paths = {
-        "vllm": str(Path(module.__file__).resolve()),
-        "vllm._custom_ops": str(Path(custom_ops.__file__).resolve()),
-        "vllm.model_executor.layers": str(Path(layers.__file__).resolve()),
-    }
-    for name, path in imported_paths.items():
-        if not Path(path).is_relative_to(package_dir):
-            raise RuntimeError(f"{name} imports from {path}, not active package {package_dir}")
-    return {
-        "repo_path": str(package_dir.parent),
-        "package_path": str(package_dir),
-        "module_file": str(Path(module.__file__).resolve()),
-        "distribution": distribution,
-        "imported_paths": imported_paths,
-        "resolved_by": "import_vllm",
-    }
-
-
-def resolve_active_vllm(explicit: str | None) -> dict:
-    if explicit:
-        root = Path(explicit).resolve()
-        package_dir = root / "vllm" if (root / "vllm").is_dir() else root
-        validate_vllm_package(package_dir)
-        return {
-            "repo_path": str(package_dir.parent),
-            "package_path": str(package_dir),
-            "module_file": str(package_dir / "__init__.py"),
-            "distribution": None,
-            "imported_paths": {},
-            "resolved_by": "explicit_path",
-        }
-    return imported_vllm_info()
-
-
-def call_name(node: ast.AST) -> str:
-    if isinstance(node, ast.Name):
-        return node.id
-    if isinstance(node, ast.Attribute):
-        base = call_name(node.value)
-        return f"{base}.{node.attr}" if base else node.attr
-    if isinstance(node, ast.Call):
-        return call_name(node.func)
-    return ""
-
-
-def source_context(lines: list[str], lineno: int, radius: int = 3) -> str:
-    start = max(1, lineno - radius)
-    end = min(len(lines), lineno + radius)
-    return "\n".join(lines[start - 1:end])
-
-
-def node_end_lineno(node: ast.AST) -> int:
-    return int(getattr(node, "end_lineno", getattr(node, "lineno", 1)))
-
-
-def iter_calls(node: ast.AST) -> list[dict]:
-    calls = []
-    for child in ast.walk(node):
-        if isinstance(child, ast.Call):
-            name = call_name(child.func)
-            if name:
-                calls.append({
-                    "name": name,
-                    "line": getattr(child, "lineno", 0),
-                    "source": ast.get_source_segment(getattr(node, "_source", ""), child) or "",
-                })
-    calls.sort(key=lambda item: item["line"])
-    return calls
-
-
-def summarize_call(name: str) -> str:
-    lowered = name.lower()
-    if lowered.endswith(".size") or lowered == "size" or ".size" in lowered:
-        return "Reads tensor dimensions to derive M/N/K sizes, expert counts, token counts, or output shapes before dispatch."
-    if lowered.endswith(".stride") or ".stride" in lowered:
-        return "Checks tensor memory layout. Fused kernels often require specific strides for coalesced loads and correct pointer arithmetic."
-    if "is_contiguous" in lowered:
-        return "Validates contiguous memory layout. Non-contiguous inputs may require copies or cannot use this fast path."
-    if lowered.endswith(".view") or ".view" in lowered:
-        return "Creates a metadata-only tensor reshape to match the kernel's expected logical layout."
-    if "torch.empty_like" in lowered:
-        return "Allocates an output/intermediate tensor matching an existing tensor's shape, dtype, and device."
-    if "torch.empty" in lowered:
-        return "Allocates output or workspace buffers that the fused kernel will write into."
-    if lowered == "max" or lowered.endswith(".max") or ".max" in lowered:
-        return "Computes a bound used for workspace sizing, padding, or selecting a safe kernel configuration."
-    if "valueerror" in lowered:
-        return "Guardrail for unsupported shapes/layouts/configurations before launching a low-level kernel."
-    if "notimplementederror" in lowered:
-        return "Unsupported feature path. This indicates the wrapper intentionally rejects a mode instead of silently falling back."
-    if "get_config" in lowered or "_get_config" in lowered:
-        return "Selects dtype/quantization/kernel tuning configuration for the MoE path."
-    if "functools.partial" in lowered:
-        return "Binds selected configuration parameters into a callable, usually preparing a specialized kernel invocation."
-    if "moeactivation.from_str" in lowered:
-        return "Parses the configured MoE activation function, which affects expert intermediate size and fused activation behavior."
-    if "adjust_n_for_activation" in lowered:
-        return "Adjusts the expert intermediate dimension for activation packing/gating requirements before allocating buffers."
-    if "moe_kernel_quantize_input" in lowered:
-        return "Quantizes or prepares hidden states for a quantized MoE kernel path. This can be a meaningful pre-kernel cost."
-    if "_prepare_expert_assignment" in lowered or "prepare_expert_assignment" in lowered:
-        return "Builds token-to-expert routing metadata from top-k ids/weights so the grouped MoE kernel can process experts efficiently."
-    if "topk" in lowered:
-        return "Reads or prepares router top-k expert selections and weights for MoE dispatch."
-    if "fusedmoe" in lowered or "moe" in lowered:
-        return "Mixture-of-Experts helper or kernel wrapper, usually preparing routing, quantization, or expert GEMM dispatch."
-    if "rms_norm" in lowered:
-        return "RMS normalization over the hidden dimension, usually scaling activations by rsqrt(mean(x^2)+eps) and a learned weight."
-    if "rotary" in lowered or "rope" in lowered:
-        return "Applies rotary positional embedding to query/key tensors before attention."
-    if "silu" in lowered:
-        return "Applies the SiLU activation and multiplies by the paired gate/up projection tensor."
-    if "qkv" in lowered or "q_proj" in lowered or "k_proj" in lowered or "v_proj" in lowered:
-        return "Linear projection that produces query/key/value or related hidden representations."
-    if "attn" in lowered or "attention" in lowered:
-        return "Attention kernel/wrapper operating on projected query/key/value tensors and KV cache metadata."
-    if "mlp" in lowered:
-        return "Feed-forward/MLP block, often including gate/up/down projections and activation fusion."
-    if "norm" in lowered:
-        return "Normalization or normalization-adjacent operation."
-    if "torch.ops" in lowered:
-        return "PyTorch custom operator dispatch, likely backed by vLLM native extension or registered op."
-    return "Call made by the wrapper; inspect source/context for exact behavior."
-
-
-def call_analysis_category(name: str) -> str:
-    lowered = name.lower()
-    if any(term in lowered for term in ["size", "stride", "is_contiguous", "valueerror", "notimplementederror"]):
-        return "Shape, Layout, And Validity Checks"
-    if any(term in lowered for term in ["get_config", "_get_config", "moeactivation", "functools.partial"]):
-        return "Kernel Configuration Selection"
-    if any(term in lowered for term in ["torch.empty", "empty_like", ".view", "max"]):
-        return "Buffer Allocation And Tensor Layout"
-    if any(term in lowered for term in ["prepare_expert_assignment", "topk"]):
-        return "Expert Routing Preparation"
-    if any(term in lowered for term in ["quantize", "adjust_n_for_activation", "fusedmoe", "moe"]):
-        return "MoE Kernel Input Preparation"
-    return "Other Wrapper Work"
-
-
-def grouped_call_analysis(calls: list[dict]) -> list[tuple[str, list[dict]]]:
-    groups: dict[str, list[dict]] = {}
-    for call in calls:
-        groups.setdefault(call_analysis_category(call.get("name", "")), []).append(call)
-    order = [
-        "Shape, Layout, And Validity Checks",
-        "Kernel Configuration Selection",
-        "Buffer Allocation And Tensor Layout",
-        "Expert Routing Preparation",
-        "MoE Kernel Input Preparation",
-        "Other Wrapper Work",
-    ]
-    return [(name, groups[name]) for name in order if groups.get(name)]
-
-
-def group_meaning(category: str) -> str:
-    meanings = {
-        "Shape, Layout, And Validity Checks": (
-            "The wrapper first proves that tensor shapes, strides, and supported modes match the fused kernel contract. "
-            "These checks decide whether the fast path is legal and prevent launching kernels with invalid pointer/layout assumptions."
-        ),
-        "Kernel Configuration Selection": (
-            "These calls choose dtype, quantization mode, activation type, and tuned kernel parameters. "
-            "They affect which MoE implementation runs and how much workspace/output storage is needed."
-        ),
-        "Buffer Allocation And Tensor Layout": (
-            "These calls allocate outputs/workspaces and reshape tensors into the layout expected by the kernel. "
-            "They are not the main compute kernel, but excessive allocation or layout conversion can affect latency."
-        ),
-        "Expert Routing Preparation": (
-            "These calls transform router top-k outputs into token-to-expert metadata. "
-            "For MoE, this routing setup determines grouping, sorting, and the work each expert kernel receives."
-        ),
-        "MoE Kernel Input Preparation": (
-            "These calls prepare hidden states or expert dimensions for the actual fused MoE compute path, "
-            "including quantization and activation-related dimension adjustment."
-        ),
-        "Other Wrapper Work": (
-            "Additional Python wrapper work around the target call. Inspect if it appears on the hot path or repeats per token."
-        ),
-    }
-    return meanings.get(category, "")
-
-
-class WrapperVisitor(ast.NodeVisitor):
-    def __init__(self, path: Path, source: str, terms: list[str], limit: int):
-        self.path = path
-        self.source = source
-        self.lines = source.splitlines()
-        self.terms = [term.lower() for term in terms]
-        self.limit = limit
-        self.matches = []
-        self.scope = []
-        self.function_stack = []
-
-    def term_hit(self, text: str) -> bool:
-        lowered = text.lower()
-        return any(term in lowered for term in self.terms)
-
-    def add_match(self, kind: str, node: ast.AST, name: str) -> None:
-        lineno = getattr(node, "lineno", 1)
-        enclosing = self.function_stack[-1] if self.function_stack else None
-        pre_calls = []
-        enclosing_calls = []
-        if enclosing is not None:
-            enclosing_calls = iter_calls(enclosing)
-            pre_calls = [
-                {**call, "purpose": summarize_call(call["name"])}
-                for call in enclosing_calls
-                if call["line"] and call["line"] < lineno
-            ][-12:]
-        self.matches.append({
-            "path": str(self.path),
-            "line": lineno,
-            "end_line": node_end_lineno(node),
-            "kind": kind,
-            "qualified_name": ".".join(self.scope + ([name] if name else [])),
-            "enclosing_function": ".".join(self.scope) if enclosing is not None else None,
-            "match": name,
-            "source": ast.get_source_segment(self.source, node) or "",
-            "context": source_context(self.lines, lineno),
-            "pre_kernel_work": pre_calls,
-            "enclosing_calls": [
-                {**call, "purpose": summarize_call(call["name"])}
-                for call in enclosing_calls[:40]
-            ],
-            "purpose": summarize_call(name),
-        })
-
-    def visit_ClassDef(self, node: ast.ClassDef) -> None:
-        if self.term_hit(node.name):
-            self.add_match("class_def", node, node.name)
-        self.scope.append(node.name)
-        self.generic_visit(node)
-        self.scope.pop()
-
-    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
-        node._source = self.source
-        if self.term_hit(node.name):
-            self.add_match("function_def", node, node.name)
-        self.scope.append(node.name)
-        self.function_stack.append(node)
-        self.generic_visit(node)
-        self.function_stack.pop()
-        self.scope.pop()
-
-    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
-        self.visit_FunctionDef(node)
-
-    def visit_Call(self, node: ast.Call) -> None:
-        name = call_name(node.func)
-        if name and self.term_hit(name):
-            self.add_match("call", node, name)
-        self.generic_visit(node)
-
-
-def find_implementation_matches(repo: Path, terms: list[str], limit: int) -> list[dict]:
-    search_roots = [
-        repo / "csrc",
-        repo / "vllm" / "csrc",
-        repo / "vllm" / "model_executor" / "layers",
-        repo / "vllm" / "_custom_ops.py",
-        repo / "vllm" / "_aiter_ops.py",
-    ]
-    suffixes = {".py", ".cpp", ".cc", ".cxx", ".cu", ".cuh", ".hip", ".h", ".hpp"}
-    files = []
-    for root in search_roots:
-        if root.is_file():
-            files.append(root)
-        elif root.is_dir():
-            files.extend(path for path in root.rglob("*") if path.suffix in suffixes)
-
-    out = []
-    lowered_terms = [term.lower() for term in terms]
-    for path in files:
-        try:
-            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
-        except OSError:
-            continue
-        for lineno, line in enumerate(lines, start=1):
-            lowered = line.lower()
-            if not any(term in lowered for term in lowered_terms):
-                continue
-            out.append({
-                "path": str(path),
-                "line": lineno,
-                "match": line.strip(),
-                "context": source_context(lines, lineno, radius=5),
-                "purpose": summarize_call(line),
-            })
-            if len(out) >= limit:
-                return out
-    return out
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--vllm-repo", default=None)
-    parser.add_argument("--terms-json", required=True)
-    parser.add_argument("--limit", type=int, default=30)
-    args = parser.parse_args()
-
-    vllm_info = resolve_active_vllm(args.vllm_repo)
-    repo = Path(vllm_info["repo_path"])
-    terms = json.loads(args.terms_json)
-
-    roots = [
-        repo / "vllm" / "_custom_ops.py",
-        repo / "vllm" / "model_executor" / "layers",
-        repo / "vllm" / "model_executor" / "models",
-    ]
-    files = []
-    for root in roots:
-        if root.is_file():
-            files.append(root)
-        elif root.is_dir():
-            files.extend(root.rglob("*.py"))
-
-    matches = []
-    for path in files:
-        try:
-            source = path.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-        try:
-            tree = ast.parse(source, filename=str(path))
-        except SyntaxError:
-            continue
-        visitor = WrapperVisitor(path, source, terms, args.limit - len(matches))
-        visitor.visit(tree)
-        matches.extend(visitor.matches)
-        if len(matches) >= args.limit:
-            matches = matches[: args.limit]
-            break
-
-    implementation_matches = find_implementation_matches(repo, terms, args.limit)
-
-    print(json.dumps({
-        "repo_path": str(repo),
-        "package_path": vllm_info["package_path"],
-        "distribution": vllm_info["distribution"],
-        "imported_paths": vllm_info["imported_paths"],
-        "resolved_by": vllm_info["resolved_by"],
-        "matches": matches,
-        "implementation_matches": implementation_matches,
-        "search_method": "python_import_plus_ast",
-    }))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
-"""
-
-
-BUILD_VLLM_OPERATOR_INDEX_HELPER = r"""
-import argparse
-import ast
-import importlib
-import importlib.metadata
-import json
-import re
-from pathlib import Path
-
-
-KERNEL_NAME_RE = re.compile(r"(kernel|triton|aiter|moe|rms|rotary|rope|silu|paged|attention|gemm)", re.I)
-SOURCE_SUFFIXES = {".py", ".cpp", ".cc", ".cxx", ".cu", ".cuh", ".hip", ".h", ".hpp"}
-INDEX_SCHEMA_VERSION = "location_only_v2"
-
-
-def validate_vllm_package(package_dir: Path) -> None:
-    required = [
-        package_dir / "__init__.py",
-        package_dir / "_custom_ops.py",
-        package_dir / "model_executor" / "layers",
-        package_dir / "model_executor" / "models",
-    ]
-    missing = [str(path) for path in required if not path.exists()]
-    if missing:
-        raise FileNotFoundError("Resolved vLLM package is incomplete: " + ", ".join(missing))
-
-
-def resolve_active_vllm(explicit: str | None) -> dict:
-    if explicit:
-        root = Path(explicit).resolve()
-        package_dir = root / "vllm" if (root / "vllm").is_dir() else root
-    else:
-        module = importlib.import_module("vllm")
-        package_dir = Path(module.__file__).resolve().parent
-    validate_vllm_package(package_dir)
-    try:
-        dist = importlib.metadata.distribution("vllm")
-        distribution = {
-            "name": dist.metadata.get("Name"),
-            "version": dist.version,
-            "location": str(Path(dist.locate_file("")).resolve()),
-        }
-    except Exception:
-        distribution = None
-    return {
-        "repo_path": str(package_dir.parent),
-        "package_path": str(package_dir),
-        "module_file": str(package_dir / "__init__.py"),
-        "distribution": distribution,
-        "resolved_by": "explicit_path" if explicit else "import_vllm",
-    }
-
-
-def call_name(node: ast.AST) -> str:
-    if isinstance(node, ast.Name):
-        return node.id
-    if isinstance(node, ast.Attribute):
-        base = call_name(node.value)
-        return f"{base}.{node.attr}" if base else node.attr
-    if isinstance(node, ast.Call):
-        return call_name(node.func)
-    return ""
-
-
-def source_context(lines: list[str], lineno: int, radius: int = 3) -> str:
-    start = max(1, lineno - radius)
-    end = min(len(lines), lineno + radius)
-    return "\n".join(lines[start - 1:end])
-
-
-def collect_source_files(package_dir: Path, max_files: int | None = None) -> list[Path]:
-    roots = [
-        package_dir / "_custom_ops.py",
-        package_dir / "_aiter_ops.py",
-        package_dir / "model_executor" / "layers",
-        package_dir / "model_executor" / "models",
-        package_dir.parent / "csrc",
-        package_dir / "csrc",
-    ]
-    files = []
-    seen = set()
-    for root in roots:
-        if root.is_file() and root not in seen:
-            files.append(root); seen.add(root)
-        elif root.is_dir():
-            for path in root.rglob("*"):
-                if path.is_file() and path.suffix in SOURCE_SUFFIXES and path not in seen:
-                    files.append(path); seen.add(path)
-                    if max_files and len(files) >= max_files:
-                        return files
-    return files
-
-
-class PyIndexVisitor(ast.NodeVisitor):
-    def __init__(self, path: Path, source: str, include_context: bool):
-        self.path = path
-        self.source = source
-        self.lines = source.splitlines()
-        self.include_context = include_context
-        self.scope = []
-        self.functions = []
-        self.classes = []
-        self.calls = []
-
-    def maybe_context(self, lineno: int) -> dict:
-        return {}
-
-    def qname(self, name: str) -> str:
-        return ".".join(self.scope + [name])
-
-    def visit_ClassDef(self, node: ast.ClassDef) -> None:
-        self.classes.append({
-            "name": node.name,
-            "qualified_name": self.qname(node.name),
-            "path": str(self.path),
-            "line": node.lineno,
-            "end_line": int(getattr(node, "end_lineno", node.lineno)),
-            "bases": [call_name(base) for base in node.bases],
-            **self.maybe_context(node.lineno),
-        })
-        self.scope.append(node.name)
-        self.generic_visit(node)
-        self.scope.pop()
-
-    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
-        self.functions.append({
-            "name": node.name,
-            "qualified_name": self.qname(node.name),
-            "path": str(self.path),
-            "line": node.lineno,
-            "end_line": int(getattr(node, "end_lineno", node.lineno)),
-            "args": [arg.arg for arg in node.args.args],
-            "decorators": [call_name(dec) for dec in node.decorator_list],
-            **self.maybe_context(node.lineno),
-        })
-        self.scope.append(node.name)
-        self.generic_visit(node)
-        self.scope.pop()
-
-    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
-        self.visit_FunctionDef(node)
-
-    def visit_Call(self, node: ast.Call) -> None:
-        name = call_name(node.func)
-        if name:
-            item = {
-                "name": name,
-                "path": str(self.path),
-                "line": getattr(node, "lineno", 0),
-                "end_line": int(getattr(node, "end_lineno", getattr(node, "lineno", 0))),
-                "scope": ".".join(self.scope),
-            }
-            self.calls.append(item)
-        self.generic_visit(node)
-
-
-def parse_python_file(path: Path, include_context: bool) -> dict:
-    source = path.read_text(encoding="utf-8", errors="ignore")
-    tree = ast.parse(source, filename=str(path))
-    visitor = PyIndexVisitor(path, source, include_context)
-    visitor.visit(tree)
-    return {
-        "functions": visitor.functions,
-        "classes": visitor.classes,
-        "calls": visitor.calls,
-    }
-
-
-def text_matches(path: Path, include_context: bool) -> list[dict]:
-    try:
-        lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
-    except OSError:
-        return []
-    out = []
-    for lineno, line in enumerate(lines, start=1):
-        if KERNEL_NAME_RE.search(line):
-            item = {
-                "path": str(path),
-                "line": lineno,
-                "end_line": lineno,
-                "_match_text": line.strip(),
-            }
-            out.append(item)
-    return out[:200]
-
-
-def build_index(package_dir: Path, include_context: bool, max_files: int | None) -> dict:
-    files = collect_source_files(package_dir, max_files=max_files)
-    functions = []
-    classes = []
-    calls = []
-    native_matches = []
-    for path in files:
-        if path.suffix == ".py":
-            try:
-                parsed = parse_python_file(path, include_context)
-                functions.extend(parsed["functions"])
-                classes.extend(parsed["classes"])
-                calls.extend(parsed["calls"])
-            except SyntaxError:
-                native_matches.extend(text_matches(path, include_context))
-        else:
-            native_matches.extend(text_matches(path, include_context))
-
-    calls_by_scope = {}
-    upstream_calls_by_tail = {}
-    for call in calls:
-        calls_by_scope.setdefault(call["scope"], []).append(call)
-        if not call["path"].endswith("_custom_ops.py"):
-            upstream_calls_by_tail.setdefault(call["name"].split(".")[-1], []).append(call)
-
-    custom_ops = []
-    for fn in functions:
-        if fn["path"].endswith("_custom_ops.py"):
-            downstream = []
-            for scope, scope_calls in calls_by_scope.items():
-                if scope.startswith(fn["qualified_name"]):
-                    downstream.extend(
-                        call for call in scope_calls if call["path"] == fn["path"]
-                    )
-            custom_ops.append({
-                "name": fn["name"],
-                "qualified_name": fn["qualified_name"],
-                "definition": fn,
-                "downstream_calls": downstream,
-                "upstream_call_sites": [],
-                "implementation_hints": [],
-            })
-
-    for op in custom_ops:
-        name = op["name"]
-        op["upstream_call_sites"].extend(upstream_calls_by_tail.get(name, []))
-        for match in native_matches:
-            match_text = match.get("_match_text", "")
-            if name.lower() in match_text.lower() or name.lower() in Path(match["path"]).name.lower():
-                op["implementation_hints"].append({k: v for k, v in match.items() if not k.startswith("_")})
-
-    kernels = []
-    for fn in functions:
-        if KERNEL_NAME_RE.search(fn["name"]) or any("triton.jit" in d for d in fn.get("decorators", [])):
-            fn_calls = calls_by_scope.get(fn["qualified_name"], [])
-            related_ops = [
-                op["name"] for op in custom_ops
-                if op["name"].lower() in fn["qualified_name"].lower()
-                or any(op["name"].lower() in call["name"].lower() for call in fn_calls)
-            ]
-            kernels.append({
-                "name": fn["name"],
-                "qualified_name": fn["qualified_name"],
-                "kind": "python_or_triton",
-                "definition": fn,
-                "calls": fn_calls,
-                "called_by_ops": related_ops,
-            })
-    for match in native_matches:
-        public_match = {k: v for k, v in match.items() if not k.startswith("_")}
-        kernels.append({
-            "name": Path(match["path"]).name,
-            "kind": "native_source_hint",
-            "definition": public_match,
-            "calls": [],
-            "called_by_ops": [
-                op["name"] for op in custom_ops if op["name"].lower() in match.get("_match_text", "").lower()
-            ],
-        })
-
-    return {
-        "schema_version": INDEX_SCHEMA_VERSION,
-        "files_scanned": [str(path) for path in files],
-        "operators": custom_ops,
-        "kernels": kernels,
-        "stats": {
-            "num_files": len(files),
-            "num_operators": len(custom_ops),
-            "num_kernels": len(kernels),
-            "num_calls": len(calls),
-        },
-    }
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--vllm-repo", default=None)
-    parser.add_argument("--output", required=True)
-    parser.add_argument("--include-source-context", action="store_true")
-    parser.add_argument("--max-files", type=int, default=None)
-    args = parser.parse_args()
-
-    vllm_info = resolve_active_vllm(args.vllm_repo)
-    package_dir = Path(vllm_info["package_path"])
-    index = build_index(package_dir, args.include_source_context, args.max_files)
-    index["vllm_package"] = vllm_info
-    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.output).write_text(json.dumps(index, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps({"output": args.output, "stats": index["stats"], "vllm_package": vllm_info}))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
-"""
-
-
-def operator_index_markdown(index: dict, container_name: str) -> str:
-    package = index.get("vllm_package") or {}
-    dist = package.get("distribution") or {}
-    stats = index.get("stats") or {}
-    operators = index.get("operators") or []
-    kernels = index.get("kernels") or []
-
-    lines = [
-        f"# vLLM Operator Index: `{container_name}`",
-        "",
-        "## Summary",
-        "",
-        f"- vLLM repo: `{package.get('repo_path')}`",
-        f"- vLLM package: `{package.get('package_path')}`",
-        f"- Version: `{dist.get('version') or 'unknown'}`",
-        f"- Files scanned: `{stats.get('num_files', 0)}`",
-        f"- Operators indexed: `{stats.get('num_operators', 0)}`",
-        f"- Kernels / implementation hints indexed: `{stats.get('num_kernels', 0)}`",
-        f"- Call sites indexed: `{stats.get('num_calls', 0)}`",
-        "",
-        "## How To Use This Index",
-        "",
-        "- Use `operators` to answer: where is a vLLM custom op wrapper defined, who calls it, and what does it call?",
-        "- Use `kernels` to answer: where is a likely native/Triton implementation and which operator references it?",
-        "- Use this Markdown file for browsing and the JSON file for precise programmatic lookup.",
-        "",
-        "## Operators",
-        "",
-    ]
-
-    for op in operators[:60]:
-        definition = op.get("definition") or {}
-        lines.extend(
-            [
-                f"### `{op.get('name')}`",
-                "",
-                f"- Definition: `{definition.get('path')}:{definition.get('line')}`",
-                f"- Qualified name: `{op.get('qualified_name')}`",
-                f"- Downstream calls: `{len(op.get('downstream_calls') or [])}`",
-                f"- Upstream call sites: `{len(op.get('upstream_call_sites') or [])}`",
-                f"- Implementation hints: `{len(op.get('implementation_hints') or [])}`",
-            ]
-        )
-        upstream = op.get("upstream_call_sites") or []
-        if upstream:
-            lines.append("- Called from:")
-            for call in upstream[:5]:
-                lines.append(
-                    f"  - `{call.get('scope')}` at `{call.get('path')}:{call.get('line')}`"
-                )
-        downstream = op.get("downstream_calls") or []
-        if downstream:
-            lines.append("- Calls:")
-            for call in downstream[:8]:
-                lines.append(f"  - `{call.get('name')}` at line `{call.get('line')}`")
-        hints = op.get("implementation_hints") or []
-        if hints:
-            lines.append("- Likely implementation locations:")
-            for hint in hints[:5]:
-                lines.append(
-                    f"  - `{hint.get('path')}:{hint.get('line')}-{hint.get('end_line', hint.get('line'))}`"
-                )
-        lines.append("")
-
-    lines.extend(["## Kernels / Implementation Hints", ""])
-    for kernel in kernels[:80]:
-        definition = kernel.get("definition") or {}
-        lines.extend(
-            [
-                f"### `{kernel.get('name')}`",
-                "",
-                f"- Kind: `{kernel.get('kind')}`",
-                f"- Location: `{definition.get('path')}:{definition.get('line')}`",
-                f"- Called by ops: `{', '.join(kernel.get('called_by_ops') or []) or 'unknown'}`",
-            ]
-        )
-        calls = kernel.get("calls") or []
-        if calls:
-            lines.append("- Internal calls:")
-            for call in calls[:8]:
-                lines.append(f"  - `{call.get('name')}` at line `{call.get('line')}`")
-        lines.append("")
-
-    if len(operators) > 60 or len(kernels) > 80:
-        lines.extend(
-            [
-                "## Truncation Notice",
-                "",
-                "This Markdown summary is intentionally truncated for readability. Use the JSON index for complete data.",
-                "",
-            ]
-        )
-    return "\n".join(lines)
-
-
-def write_operator_index_sqlite(index: dict, sqlite_path: Path) -> None:
-    sqlite_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = sqlite_path.with_suffix(sqlite_path.suffix + ".tmp")
-    if tmp_path.exists():
-        tmp_path.unlink()
-
-    conn = sqlite3.connect(tmp_path)
-    try:
-        conn.execute("PRAGMA journal_mode=OFF")
-        conn.execute("PRAGMA synchronous=OFF")
-        conn.executescript("""
-            CREATE TABLE metadata (
-                key TEXT PRIMARY KEY,
-                value TEXT
-            );
-            CREATE TABLE operators (
-                id INTEGER PRIMARY KEY,
-                name TEXT NOT NULL,
-                qualified_name TEXT,
-                path TEXT,
-                line INTEGER,
-                end_line INTEGER,
-                args_json TEXT,
-                decorators_json TEXT,
-                upstream_count INTEGER,
-                downstream_count INTEGER,
-                implementation_hint_count INTEGER
-            );
-            CREATE TABLE operator_upstream_calls (
-                operator_name TEXT,
-                call_name TEXT,
-                path TEXT,
-                line INTEGER,
-                end_line INTEGER,
-                scope TEXT
-            );
-            CREATE TABLE operator_downstream_calls (
-                operator_name TEXT,
-                call_name TEXT,
-                path TEXT,
-                line INTEGER,
-                end_line INTEGER,
-                scope TEXT
-            );
-            CREATE TABLE implementation_hints (
-                operator_name TEXT,
-                path TEXT,
-                line INTEGER,
-                end_line INTEGER
-            );
-            CREATE TABLE kernels (
-                id INTEGER PRIMARY KEY,
-                name TEXT NOT NULL,
-                qualified_name TEXT,
-                kind TEXT,
-                path TEXT,
-                line INTEGER,
-                end_line INTEGER,
-                called_by_ops_json TEXT,
-                calls_count INTEGER
-            );
-            CREATE TABLE kernel_calls (
-                kernel_name TEXT,
-                call_name TEXT,
-                path TEXT,
-                line INTEGER,
-                end_line INTEGER,
-                scope TEXT
-            );
-            CREATE INDEX idx_operators_name ON operators(name);
-            CREATE INDEX idx_operators_path ON operators(path);
-            CREATE INDEX idx_kernels_name ON kernels(name);
-            CREATE INDEX idx_kernels_path ON kernels(path);
-            CREATE INDEX idx_upstream_operator ON operator_upstream_calls(operator_name);
-            CREATE INDEX idx_downstream_operator ON operator_downstream_calls(operator_name);
-            CREATE INDEX idx_hints_operator ON implementation_hints(operator_name);
-            """)
-
-        metadata = {
-            "schema_version": index.get("schema_version"),
-            "vllm_package": index.get("vllm_package"),
-            "stats": index.get("stats"),
-        }
-        conn.executemany(
-            "INSERT INTO metadata(key, value) VALUES (?, ?)",
-            [
-                (key, json.dumps(value, ensure_ascii=False))
-                for key, value in metadata.items()
-            ],
-        )
-
-        for op in index.get("operators") or []:
-            definition = op.get("definition") or {}
-            upstream = op.get("upstream_call_sites") or []
-            downstream = op.get("downstream_calls") or []
-            hints = op.get("implementation_hints") or []
-            conn.execute(
-                """
-                INSERT INTO operators(
-                    name, qualified_name, path, line, end_line, args_json, decorators_json,
-                    upstream_count, downstream_count, implementation_hint_count
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    op.get("name"),
-                    op.get("qualified_name"),
-                    definition.get("path"),
-                    definition.get("line"),
-                    definition.get("end_line"),
-                    json.dumps(definition.get("args") or [], ensure_ascii=False),
-                    json.dumps(definition.get("decorators") or [], ensure_ascii=False),
-                    len(upstream),
-                    len(downstream),
-                    len(hints),
-                ),
-            )
-            conn.executemany(
-                """
-                INSERT INTO operator_upstream_calls(operator_name, call_name, path, line, end_line, scope)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                [
-                    (
-                        op.get("name"),
-                        call.get("name"),
-                        call.get("path"),
-                        call.get("line"),
-                        call.get("end_line"),
-                        call.get("scope"),
-                    )
-                    for call in upstream
-                ],
-            )
-            conn.executemany(
-                """
-                INSERT INTO operator_downstream_calls(operator_name, call_name, path, line, end_line, scope)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                [
-                    (
-                        op.get("name"),
-                        call.get("name"),
-                        call.get("path"),
-                        call.get("line"),
-                        call.get("end_line"),
-                        call.get("scope"),
-                    )
-                    for call in downstream
-                ],
-            )
-            conn.executemany(
-                """
-                INSERT INTO implementation_hints(operator_name, path, line, end_line)
-                VALUES (?, ?, ?, ?)
-                """,
-                [
-                    (
-                        op.get("name"),
-                        hint.get("path"),
-                        hint.get("line"),
-                        hint.get("end_line"),
-                    )
-                    for hint in hints
-                ],
-            )
-
-        for kernel in index.get("kernels") or []:
-            definition = kernel.get("definition") or {}
-            calls = kernel.get("calls") or []
-            conn.execute(
-                """
-                INSERT INTO kernels(name, qualified_name, kind, path, line, end_line, called_by_ops_json, calls_count)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    kernel.get("name"),
-                    kernel.get("qualified_name"),
-                    kernel.get("kind"),
-                    definition.get("path"),
-                    definition.get("line"),
-                    definition.get("end_line"),
-                    json.dumps(kernel.get("called_by_ops") or [], ensure_ascii=False),
-                    len(calls),
-                ),
-            )
-            conn.executemany(
-                """
-                INSERT INTO kernel_calls(kernel_name, call_name, path, line, end_line, scope)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                [
-                    (
-                        kernel.get("name"),
-                        call.get("name"),
-                        call.get("path"),
-                        call.get("line"),
-                        call.get("end_line"),
-                        call.get("scope"),
-                    )
-                    for call in calls
-                ],
-            )
-
-        conn.commit()
-    finally:
-        conn.close()
-    tmp_path.replace(sqlite_path)
-
-
-def build_vllm_operator_index(params, **kwargs):
-    del kwargs
-    container_name = params.get("container_name")
-    if not container_name:
-        return json.dumps(
-            {"success": False, "error": "Missing required parameter: container_name"}
-        )
-    container_workdir = params.get("container_workdir") or CONTAINER_HELPER_DIR
-    output_path = params.get("output_path") or str(
-        Path(container_workdir) / "vllm_operator_index.json"
-    )
-    host_output_root = Path(
-        params.get("host_output_root") or (vaoforce_home() / "kernel_lab_indexes")
-    )
-    host_output_root.mkdir(parents=True, exist_ok=True)
-    host_index_path = (
-        host_output_root / f"{slugify(container_name)}_vllm_operator_index.json"
-    )
-    host_markdown_path = (
-        host_output_root / f"{slugify(container_name)}_vllm_operator_index.md"
-    )
-    host_sqlite_path = (
-        host_output_root / f"{slugify(container_name)}_vllm_operator_index.sqlite"
-    )
-    if (
-        host_index_path.exists()
-        and host_markdown_path.exists()
-        and not params.get("force_rebuild")
-    ):
-        index = json.loads(host_index_path.read_text(encoding="utf-8"))
-        if index.get("schema_version") == "location_only_v2":
-            if not host_sqlite_path.exists():
-                write_operator_index_sqlite(index, host_sqlite_path)
-            return json.dumps(
-                {
-                    "success": True,
-                    "cached": True,
-                    "container_name": container_name,
-                    "container_index_path": output_path,
-                    "host_index_path": str(host_index_path),
-                    "host_markdown_path": str(host_markdown_path),
-                    "host_sqlite_path": str(host_sqlite_path),
-                    "stats": index.get("stats"),
-                    "vllm_package": index.get("vllm_package"),
-                },
-                ensure_ascii=False,
-            )
-
-    docker_client = get_docker_client()
-    container = docker_client.containers.get(container_name)
-    helper_path = str(Path(container_workdir) / "build_vllm_operator_index.py")
-    put_container_file(container, helper_path, BUILD_VLLM_OPERATOR_INDEX_HELPER)
-    command = (
-        "python3 " + shlex.quote(helper_path) + " --output " + shlex.quote(output_path)
-    )
-    if params.get("vllm_repo_path"):
-        command += " --vllm-repo " + shlex.quote(params["vllm_repo_path"])
-    if params.get("include_source_context", False):
-        command += " --include-source-context"
-    if params.get("max_files"):
-        command += " --max-files " + shlex.quote(str(params["max_files"]))
-    result = container.exec_run(f"bash -lc {shlex.quote(command)}")
-    output = getattr(result, "output", b"").decode("utf-8", errors="replace").strip()
-    if getattr(result, "exit_code", 1) != 0:
-        return json.dumps({"success": False, "error": output})
-    payload = json.loads(output or "{}")
-    index_raw = read_container_text(container_name, output_path)
-    index = json.loads(index_raw)
-    host_index_path.write_text(index_raw, encoding="utf-8")
-    host_markdown_path.write_text(
-        operator_index_markdown(index, container_name), encoding="utf-8"
-    )
-    write_operator_index_sqlite(index, host_sqlite_path)
-    return json.dumps(
-        {
-            "success": True,
-            "container_name": container_name,
-            "container_index_path": output_path,
-            "host_index_path": str(host_index_path),
-            "host_markdown_path": str(host_markdown_path),
-            "host_sqlite_path": str(host_sqlite_path),
-            "stats": payload.get("stats"),
-            "vllm_package": payload.get("vllm_package"),
-        },
-        ensure_ascii=False,
-    )
-
-
-def put_container_file(container, path: str, content: str) -> None:
-    target = Path(path)
-    data = content.encode("utf-8")
-    tar_stream = io.BytesIO()
-    with tarfile.open(fileobj=tar_stream, mode="w") as tar:
-        info = tarfile.TarInfo(name=target.name)
-        info.size = len(data)
-        info.mode = 0o644
-        tar.addfile(info, io.BytesIO(data))
-    tar_stream.seek(0)
-    container.exec_run(f"mkdir -p {shlex.quote(str(target.parent))}")
-    container.put_archive(str(target.parent), tar_stream.getvalue())
-
-
-def read_container_file(container_name: str, path: str) -> str:
-    docker_client = get_docker_client()
-    container = docker_client.containers.get(container_name)
-    result = container.exec_run(f"bash -lc {shlex.quote('cat ' + shlex.quote(path))}")
-    output = getattr(result, "output", b"").decode("utf-8", errors="replace")
-    if getattr(result, "exit_code", 1) != 0:
-        return ""
-    return output
-
-
-def build_cli_args(flags: dict | None) -> str:
-    args = []
-    for key, value in (flags or {}).items():
-        if value is None:
-            args.append(str(key))
-        else:
-            args.append(f"{key} {shlex.quote(str(value))}")
-    return " ".join(args)
-
-
-def wait_http_ready(port: int, timeout_s: int = 300) -> bool:
-    deadline = time.time() + timeout_s
-    url = f"http://127.0.0.1:{port}/health"
-    while time.time() < deadline:
-        try:
-            with urlopen(url, timeout=2) as response:
-                if 200 <= response.status < 500:
-                    return True
-        except Exception:
-            time.sleep(1)
-    return False
-
-
-def send_vllm_probe_request(
-    port: int, model: str, request_payload: dict | None = None
-) -> tuple[bool, str]:
-    payload = request_payload or {
-        "model": model,
-        "messages": [{"role": "user", "content": "Say hello in one short sentence."}],
-        "max_tokens": 8,
-        "temperature": 0,
-    }
-    body = json.dumps(payload).encode("utf-8")
-    request = Request(
-        f"http://127.0.0.1:{port}/v1/chat/completions",
-        data=body,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urlopen(request, timeout=120) as response:
-            return True, response.read().decode("utf-8", errors="replace")[:2000]
-    except URLError as exc:
-        return False, str(exc)
-
-
-def run_signature_capture_workflow(status_file: str, params: dict) -> None:
-    status_path = Path(status_file)
-    container_name = params["container_name"]
-    model = params["model"]
-    target_op = params["target_op"]
-    port = int(params.get("serve_port") or 18090)
-    container_workdir = params.get("container_workdir") or CONTAINER_HELPER_DIR
-    signature_path = params.get("signature_path") or str(
-        Path(container_workdir).parent
-        / "kernel_lab_signatures"
-        / f"{slugify(target_op)}_{int(time.time())}.jsonl"
-    )
-    serve_log_file = params.get("serve_log_file") or str(
-        Path(container_workdir).parent
-        / "kernel_lab_logs"
-        / f"{slugify(target_op)}_serve.log"
-    )
-    serve_cfg = {
-        "--host": "0.0.0.0",
-        "--port": port,
-        **(params.get("serve_cfg") or {}),
-    }
-    if params.get("enforce_eager"):
-        serve_cfg["--enforce-eager"] = None
-    if params.get("compilation_config"):
-        serve_cfg["--compilation-config"] = json.dumps(params["compilation_config"])
-    docker_client = get_docker_client()
-    container = docker_client.containers.get(container_name)
-    helper_dir = Path(container_workdir)
-    try:
-        put_container_file(
-            container, str(helper_dir / "vaoforce_op_capture.py"), OP_CAPTURE_HELPER
-        )
-        put_container_file(
-            container, str(helper_dir / "sitecustomize.py"), SITE_CUSTOMIZE
-        )
-        command = (
-            f"export PYTHONPATH={shlex.quote(str(helper_dir))}:$PYTHONPATH; "
-            f"export VAOFORCE_CAPTURE_OP={shlex.quote(target_op)}; "
-            f"export VAOFORCE_CAPTURE_OUTPUT={shlex.quote(signature_path)}; "
-            f"export VAOFORCE_CAPTURE_MAX_CALLS={int(params.get('max_calls') or 8)}; "
-            f"vllm serve {shlex.quote(model)} {build_cli_args(serve_cfg)}"
-        )
-        status = read_status(status_path)
-        status.update(
-            {
-                "stage": "starting_serve",
-                "command": command,
-                "signature_path": signature_path,
-                "serve_log_file": serve_log_file,
-                "updated_at": time.time(),
-            }
-        )
-        write_status(status_path, status)
-        serve_pid = container_exec_async(container_name, command, serve_log_file)
-        status.update(
-            {
-                "serve_pid": serve_pid,
-                "stage": "waiting_ready",
-                "updated_at": time.time(),
-            }
-        )
-        write_status(status_path, status)
-        ready = wait_http_ready(port, int(params.get("ready_timeout") or 300))
-        status.update({"serve_ready": ready, "updated_at": time.time()})
-        if not ready:
-            status.update({"success": False, "stage": "serve_ready_timeout"})
-            write_status(status_path, status)
-            container_terminate_pid(container_name, serve_pid)
-            return
-        ok, response = send_vllm_probe_request(
-            port, model, params.get("request_payload")
-        )
-        time.sleep(float(params.get("post_request_wait_s") or 2))
-        signature_content = read_container_file(container_name, signature_path)
-        samples = [
-            json.loads(line) for line in signature_content.splitlines() if line.strip()
-        ]
-        container_terminate_pid(container_name, serve_pid)
-        status.update(
-            {
-                "stage": "completed",
-                "completed": True,
-                "request_ok": ok,
-                "request_response_preview": response,
-                "samples": samples,
-                "sample_count": len(samples),
-                "updated_at": time.time(),
-            }
-        )
-        write_status(status_path, status)
-    except Exception as exc:
-        status = read_status(status_path)
-        status.update(
-            {
-                "success": False,
-                "stage": "failed",
-                "error": str(exc),
-                "updated_at": time.time(),
-            }
-        )
-        write_status(status_path, status)
-        try:
-            if status.get("serve_pid"):
-                container_terminate_pid(container_name, status["serve_pid"])
-        except Exception:
-            pass
-
-
-def search_vllm_wrappers_in_container(
-    container_name: str,
-    vllm_repo_path: str | None,
-    template: str,
-    kernel_name: str,
-    container_workdir: str = CONTAINER_HELPER_DIR,
-) -> tuple[dict, list[dict], list[dict]]:
-    terms = sorted(
-        set(SUPPORTED_TEMPLATES.get(template, {}).get("terms", []) + [kernel_name])
-    )
-    docker_client = get_docker_client()
-    container = docker_client.containers.get(container_name)
-    helper_path = str(Path(container_workdir) / "search_vllm_wrappers.py")
-    put_container_file(container, helper_path, SEARCH_VLLM_WRAPPERS_HELPER)
-
-    command = (
-        "python3 "
-        + shlex.quote(helper_path)
-        + " --terms-json "
-        + shlex.quote(json.dumps(terms))
-    )
-    if vllm_repo_path:
-        command += " --vllm-repo " + shlex.quote(vllm_repo_path)
-    result = container.exec_run(f"bash -lc {shlex.quote(command)}")
-    output = getattr(result, "output", b"").decode("utf-8", errors="replace").strip()
-    if getattr(result, "exit_code", 1) != 0:
-        raise RuntimeError(
-            output or f"Failed to search vLLM source in container {container_name}"
-        )
-    payload = json.loads(output or "{}")
-    vllm_info = {
-        "repo_path": payload.get("repo_path") or "",
-        "package_path": payload.get("package_path"),
-        "distribution": payload.get("distribution"),
-        "imported_paths": payload.get("imported_paths") or {},
-        "resolved_by": payload.get("resolved_by"),
-        "search_method": payload.get("search_method"),
-    }
-    return (
-        vllm_info,
-        payload.get("matches") or [],
-        payload.get("implementation_matches") or [],
-    )
-
-
-def search_vllm_symbols_in_container(
-    container_name: str,
-    vllm_repo_path: str | None,
-    kernel_name: str,
-    container_workdir: str = CONTAINER_HELPER_DIR,
-) -> tuple[dict, list[dict], list[dict]]:
-    docker_client = get_docker_client()
-    container = docker_client.containers.get(container_name)
-    helper_path = str(Path(container_workdir) / "search_vllm_wrappers.py")
-    put_container_file(container, helper_path, SEARCH_VLLM_WRAPPERS_HELPER)
-    command = (
-        "python3 "
-        + shlex.quote(helper_path)
-        + " --terms-json "
-        + shlex.quote(json.dumps([kernel_name]))
-    )
-    if vllm_repo_path:
-        command += " --vllm-repo " + shlex.quote(vllm_repo_path)
-    result = container.exec_run(f"bash -lc {shlex.quote(command)}")
-    output = getattr(result, "output", b"").decode("utf-8", errors="replace").strip()
-    if getattr(result, "exit_code", 1) != 0:
-        raise RuntimeError(
-            output or f"Failed to search vLLM source in container {container_name}"
-        )
-    payload = json.loads(output or "{}")
-    vllm_info = {
-        "repo_path": payload.get("repo_path") or "",
-        "package_path": payload.get("package_path"),
-        "distribution": payload.get("distribution"),
-        "imported_paths": payload.get("imported_paths") or {},
-        "resolved_by": payload.get("resolved_by"),
-        "search_method": payload.get("search_method"),
-    }
-    return (
-        vllm_info,
-        payload.get("matches") or [],
-        payload.get("implementation_matches") or [],
-    )
-
-
-def parse_shape_text(value: str) -> list[int] | None:
-    if not value:
-        return None
-    match = re.search(r"\[([0-9,\s]+)\]", value)
-    if not match:
-        return None
-    dims = [int(part.strip()) for part in match.group(1).split(",") if part.strip()]
-    return dims or None
-
-
-def shape_for_template(template: str, dims: list[int]) -> dict:
-    if template == "rms_norm":
-        return {"x": dims}
-    if template == "silu_and_mul":
-        return {"x": dims, "gate": dims}
-    if template == "rotary_embedding":
-        if len(dims) >= 3:
-            q = dims
-        elif len(dims) == 2:
-            q = [dims[0], 1, dims[1]]
-        else:
-            q = [dims[0], 1, 1]
-        return {"q": q, "k": q, "positions": [q[0]]}
-    return {}
-
-
-def infer_shape_from_tracelens_csv(
-    csv_dir: str | None, template: str, kernel_name: str
-) -> tuple[dict | None, str | None]:
-    if not csv_dir:
-        return None, None
-    root = Path(csv_dir)
-    if not root.exists():
-        return None, f"TraceLens CSV directory does not exist: {csv_dir}"
-    terms = [
-        kernel_name.lower(),
-        *[term.lower() for term in SUPPORTED_TEMPLATES[template]["terms"]],
-    ]
-    for csv_path in sorted(root.rglob("*.csv")):
-        try:
-            with csv_path.open(newline="", encoding="utf-8", errors="ignore") as handle:
-                reader = csv.DictReader(handle)
-                for row in reader:
-                    haystack = " ".join(
-                        str(value or "") for value in row.values()
-                    ).lower()
-                    if not any(term in haystack for term in terms):
-                        continue
-                    for key, value in row.items():
-                        lowered_key = (key or "").lower()
-                        if "input" in lowered_key and (
-                            "dim" in lowered_key or "shape" in lowered_key
-                        ):
-                            dims = parse_shape_text(str(value or ""))
-                            if dims:
-                                return (
-                                    shape_for_template(template, dims),
-                                    f"{csv_path}:{reader.line_num}",
-                                )
-        except OSError:
-            continue
-    return None, None
-
-
-def load_trace_events(trace_path: str) -> list[dict]:
-    path = Path(trace_path)
-    if str(path).endswith(".gz"):
-        with gzip.open(path, "rt", encoding="utf-8", errors="ignore") as handle:
-            data = json.load(handle)
-    else:
-        data = json.loads(path.read_text(encoding="utf-8", errors="ignore"))
-    if isinstance(data, dict):
-        events = data.get("traceEvents") or []
-    elif isinstance(data, list):
-        events = data
-    else:
-        events = []
-    return [event for event in events if isinstance(event, dict)]
-
-
-def infer_shape_from_trace(
-    trace_path: str | None, template: str, kernel_name: str
-) -> tuple[dict | None, str | None]:
-    if not trace_path:
-        return None, None
-    try:
-        events = load_trace_events(trace_path)
-    except Exception as exc:
-        return None, f"Failed to read trace_path: {exc}"
-    terms = [
-        kernel_name.lower(),
-        *[term.lower() for term in SUPPORTED_TEMPLATES[template]["terms"]],
-    ]
-    fallback_dims = None
-    for event in events:
-        args = event.get("args") or {}
-        input_dims = (
-            args.get("Input Dims") or args.get("input_dims") or args.get("Input shapes")
-        )
-        if not input_dims:
-            continue
-        dims = None
-        if isinstance(input_dims, list) and input_dims:
-            first = input_dims[0]
-            if isinstance(first, list):
-                dims = [int(x) for x in first if isinstance(x, int)]
-            elif all(isinstance(x, int) for x in input_dims):
-                dims = [int(x) for x in input_dims]
-        elif isinstance(input_dims, str):
-            dims = parse_shape_text(input_dims)
-        if not dims:
-            continue
-        fallback_dims = fallback_dims or dims
-        haystack = f"{event.get('name', '')} {event.get('cat', '')}".lower()
-        if any(term in haystack for term in terms):
-            return (
-                shape_for_template(template, dims),
-                f"{trace_path}:{event.get('name', '')}",
-            )
-    if fallback_dims:
-        return (
-            shape_for_template(template, fallback_dims),
-            f"{trace_path}:first Input Dims fallback",
-        )
-    return None, None
-
-
-def read_container_text(container_name: str, path: str) -> str:
-    docker_client = get_docker_client()
-    container = docker_client.containers.get(container_name)
-    result = container.exec_run(f"bash -lc {shlex.quote('cat ' + shlex.quote(path))}")
-    output = getattr(result, "output", b"").decode("utf-8", errors="replace")
-    if getattr(result, "exit_code", 1) != 0:
-        raise RuntimeError(
-            output.strip() or f"Failed to read {path} in {container_name}"
-        )
-    return output
-
-
-def infer_shape_from_model_config(
-    model_config_path: str | None,
-    template: str,
-    num_tokens: int,
-    container_name: str | None = None,
-) -> tuple[dict | None, str | None]:
-    if not model_config_path:
-        return None, None
-    try:
-        if container_name:
-            raw = read_container_text(container_name, model_config_path)
-        else:
-            raw = Path(model_config_path).read_text(encoding="utf-8")
-        config = json.loads(raw)
-    except Exception as exc:
-        return None, f"Failed to read model_config_path: {exc}"
-    hidden = int(config.get("hidden_size") or config.get("n_embd") or 0)
-    intermediate = int(
-        config.get("intermediate_size")
-        or config.get("ffn_hidden_size")
-        or hidden * 4
-        or 0
-    )
-    heads = int(config.get("num_attention_heads") or config.get("n_head") or 1)
-    kv_heads = int(config.get("num_key_value_heads") or heads)
-    head_dim = int(config.get("head_dim") or (hidden // heads if heads else 0))
-    if template == "rms_norm" and hidden:
-        return {"x": [num_tokens, hidden]}, model_config_path
-    if template == "silu_and_mul" and intermediate:
-        return {
-            "x": [num_tokens, intermediate],
-            "gate": [num_tokens, intermediate],
-        }, model_config_path
-    if template == "rotary_embedding" and head_dim:
-        return {
-            "q": [num_tokens, heads, head_dim],
-            "k": [num_tokens, kv_heads, head_dim],
-            "positions": [num_tokens],
-        }, model_config_path
-    return None, f"Model config missing required dimensions for {template}"
-
-
-def infer_shape(
-    params: dict, template: str, kernel_name: str, container_name: str | None
-) -> tuple[dict | None, list[str]]:
-    reasons = []
-    if params.get("shape"):
-        reasons.append("shape provided by caller")
-        return params["shape"], reasons
-    shape, reason = infer_shape_from_tracelens_csv(
-        params.get("tracelens_csv_dir"), template, kernel_name
-    )
-    if shape:
-        reasons.append(f"shape inferred from TraceLens CSV: {reason}")
-        return shape, reasons
-    if reason:
-        reasons.append(reason)
-    shape, reason = infer_shape_from_trace(
-        params.get("trace_path"), template, kernel_name
-    )
-    if shape:
-        reasons.append(f"shape inferred from torch profiler trace: {reason}")
-        return shape, reasons
-    if reason:
-        reasons.append(reason)
-    shape, reason = infer_shape_from_model_config(
-        params.get("model_config_path"),
-        template,
-        int(params.get("num_tokens") or 2048),
-        container_name=container_name,
-    )
-    if shape:
-        reasons.append(f"shape inferred from model config: {reason}")
-        return shape, reasons
-    if reason:
-        reasons.append(reason)
-    if params.get("allow_synthetic_shape"):
-        reasons.append("shape fell back to template synthetic default")
-        return SUPPORTED_TEMPLATES[template]["default_shape"], reasons
-    return None, reasons
-
-
-def parameter_analysis_for_template(template: str) -> list[dict]:
-    if template == "rms_norm":
-        return [
-            {
-                "name": "x",
-                "kind": "tensor",
-                "meaning": "Activation tensor to normalize over the last hidden dimension.",
-                "why_capture": "Need real token count, hidden size, dtype, stride, and device to reproduce memory access and vectorization.",
-            },
-            {
-                "name": "weight",
-                "kind": "tensor",
-                "meaning": "Learned scale vector with length equal to hidden size.",
-                "why_capture": "Need dtype, shape, and contiguity because custom kernels may assume packed contiguous weights.",
-            },
-            {
-                "name": "eps",
-                "kind": "scalar",
-                "meaning": "Numerical stability epsilon used in rsqrt(mean(x^2)+eps).",
-                "why_capture": "Correctness baseline must match vLLM's exact epsilon.",
-            },
-        ]
-    if template == "silu_and_mul":
-        return [
-            {
-                "name": "x",
-                "kind": "tensor",
-                "meaning": "Activation input passed through SiLU.",
-                "why_capture": "Need real shape, dtype, and stride for memory bandwidth and fusion benchmark fidelity.",
-            },
-            {
-                "name": "gate",
-                "kind": "tensor",
-                "meaning": "Gate/up tensor multiplied with silu(x).",
-                "why_capture": "Need shape and layout to reproduce the fused elementwise operation.",
-            },
-        ]
-    if template == "rotary_embedding":
-        return [
-            {
-                "name": "q",
-                "kind": "tensor",
-                "meaning": "Query tensor to receive rotary positional embedding.",
-                "why_capture": "Need [tokens, heads, head_dim], dtype, stride, and layout.",
-            },
-            {
-                "name": "k",
-                "kind": "tensor",
-                "meaning": "Key tensor to receive rotary positional embedding.",
-                "why_capture": "Need [tokens, kv_heads, head_dim], dtype, stride, and layout.",
-            },
-            {
-                "name": "positions",
-                "kind": "tensor",
-                "meaning": "Token positions used to select sinusoidal rotation.",
-                "why_capture": "Need shape, dtype, and range because rotary kernels may specialize on position format.",
-            },
-        ]
-    return []
-
-
-def build_signature_capture_next_action(report: dict) -> dict | None:
-    container_name = report.get("source", {}).get("container_name")
-    if not container_name:
-        return None
-    target_op = report.get("semantic_template") or report.get("kernel_name")
-    return {
-        "type": "confirmation",
-        "tool_name": "capture_vllm_op_signature",
-        "summary": (
-            f"Capture real runtime parameter shapes/dtypes/strides for `{target_op}` "
-            "by launching a temporary vLLM serve in the same container?"
-        ),
-        "parameters": {
-            "container_name": container_name,
-            "target_op": target_op,
-            "model": "<model path required>",
-            "serve_port": 18090,
-            "max_calls": 8,
-        },
-        "instructions": (
-            "Ask the user to confirm the model path and serve settings. After capture, "
-            "use the returned samples to refine op_spec.json before creating the workspace."
-        ),
-    }
+DEFAULT_VALIDATION_COMMAND = "python test_correctness.py"
+DEFAULT_BENCHMARK_COMMAND = "python benchmark.py"
 
 
 def write(path: Path, content: str) -> None:
@@ -1890,227 +22,312 @@ def write(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
-def call_analysis_category(name: str) -> str:
-    lowered = name.lower()
-    if any(
-        term in lowered
-        for term in [
-            "size",
-            "stride",
-            "is_contiguous",
-            "valueerror",
-            "notimplementederror",
-        ]
-    ):
-        return "Shape, Layout, And Validity Checks"
-    if any(
-        term in lowered
-        for term in ["get_config", "_get_config", "moeactivation", "functools.partial"]
-    ):
-        return "Kernel Configuration Selection"
-    if any(term in lowered for term in ["torch.empty", "empty_like", ".view", "max"]):
-        return "Buffer Allocation And Tensor Layout"
-    if any(term in lowered for term in ["prepare_expert_assignment", "topk"]):
-        return "Expert Routing Preparation"
-    if any(
-        term in lowered
-        for term in ["quantize", "adjust_n_for_activation", "fusedmoe", "moe"]
-    ):
-        return "MoE Kernel Input Preparation"
-    return "Other Wrapper Work"
+def append_jsonl(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(payload, ensure_ascii=False) + "\n")
 
 
-def grouped_call_analysis(calls: list[dict]) -> list[tuple[str, list[dict]]]:
-    groups: dict[str, list[dict]] = {}
-    for call in calls:
-        groups.setdefault(call_analysis_category(call.get("name", "")), []).append(call)
-    order = [
-        "Shape, Layout, And Validity Checks",
-        "Kernel Configuration Selection",
-        "Buffer Allocation And Tensor Layout",
-        "Expert Routing Preparation",
-        "MoE Kernel Input Preparation",
-        "Other Wrapper Work",
-    ]
-    return [(name, groups[name]) for name in order if groups.get(name)]
+def load_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-def group_meaning(category: str) -> str:
-    meanings = {
-        "Shape, Layout, And Validity Checks": (
-            "The wrapper proves that tensor shapes, strides, and supported modes match the fused kernel contract. "
-            "These checks decide whether the fast path is legal and prevent invalid pointer/layout assumptions."
-        ),
-        "Kernel Configuration Selection": (
-            "These calls choose dtype, quantization mode, activation type, and tuned kernel parameters. "
-            "They affect which MoE implementation runs and how much workspace/output storage is needed."
-        ),
-        "Buffer Allocation And Tensor Layout": (
-            "These calls allocate outputs/workspaces and reshape tensors into the layout expected by the kernel. "
-            "They are not the main compute kernel, but allocation or layout conversion can affect latency."
-        ),
-        "Expert Routing Preparation": (
-            "These calls transform router top-k outputs into token-to-expert metadata. "
-            "For MoE, this routing setup determines grouping, sorting, and the work each expert receives."
-        ),
-        "MoE Kernel Input Preparation": (
-            "These calls prepare hidden states or expert dimensions for the fused MoE compute path, "
-            "including quantization and activation-related dimension adjustment."
-        ),
-        "Other Wrapper Work": (
-            "Additional Python wrapper work around the target call. Inspect if it appears on the hot path or repeats per token."
-        ),
+def utc_timestamp() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def run_id(prefix: str, candidate_id: str | None = None) -> str:
+    parts = [prefix]
+    if candidate_id:
+        parts.append(slugify(candidate_id))
+    parts.append(time.strftime("%Y%m%d_%H%M%S"))
+    parts.append(str(int(time.time() * 1000000) % 1000000))
+    return "_".join(parts)
+
+
+def workspace_path(value: str) -> Path:
+    path = Path(value).expanduser().resolve()
+    if not path.exists():
+        raise FileNotFoundError(f"Workspace does not exist: {path}")
+    if not path.is_dir():
+        raise NotADirectoryError(f"Workspace is not a directory: {path}")
+    return path
+
+
+def load_report_from_params(params: dict) -> dict | None:
+    if params.get("op_report_path"):
+        return load_json(Path(params["op_report_path"]).expanduser())
+    report = params.get("op_report")
+    return report if isinstance(report, dict) else None
+
+
+def create_workspace_from_report(report: dict, params: dict) -> dict:
+    return _legacy_create_workspace_from_report(report, params)
+
+
+def default_task_contract(report: dict, overrides: dict | None = None) -> dict:
+    kernel_name = report.get("kernel_name", "kernel")
+    template = report.get("semantic_template", "unknown")
+    contract = {
+        "task_name": f"Optimize {kernel_name}",
+        "objective": f"Produce a correct faster implementation for {kernel_name} ({template}).",
+        "inputs_outputs": "Defined by op_spec.json and inputs.py.",
+        "correctness_requirements": "candidate_kernel must match baseline.reference_kernel within op_spec.json tolerances.",
+        "constraints": "Keep candidate changes scoped to this workspace until promotion evidence exists.",
+        "validation_command": DEFAULT_VALIDATION_COMMAND,
+        "evaluation_command": DEFAULT_BENCHMARK_COMMAND,
+        "promotion_criteria": "Correctness passes and benchmark evidence shows the candidate improves or preserves the target metric.",
     }
-    return meanings.get(category, "")
+    if overrides:
+        contract.update(
+            {key: value for key, value in overrides.items() if value is not None}
+        )
+    return contract
 
 
-def inputs_template() -> str:
+def draft_doc(report: dict, contract: dict) -> str:
+    return "\n".join(
+        [
+            f"# Draft: {contract['task_name']}",
+            "",
+            "## Baseline",
+            f"- Kernel: `{report.get('kernel_name')}`",
+            f"- Template: `{report.get('semantic_template')}`",
+            f"- Shape: `{json.dumps(report.get('shape'), ensure_ascii=False)}`",
+            f"- Validation: `{contract['validation_command']}`",
+            f"- Evaluation: `{contract['evaluation_command']}`",
+            "",
+            "## Risks And Unknowns",
+            "- Confirm the generated PyTorch baseline exactly matches the target runtime semantics.",
+            "- Confirm captured shapes, dtypes, strides, and scalar parameters are representative.",
+            "- Profile before optimizing if the bottleneck is unclear.",
+            "",
+            "## Candidate Directions",
+            "- Start from the placeholder candidate and preserve correctness.",
+            "- Optimize memory layout, fusion, launch shape, or low-level implementation based on measured evidence.",
+            "",
+            "## Evidence Required",
+            "- Correctness run archived in `runs/`.",
+            "- Benchmark row appended to `benchmark.csv`.",
+            "- Profiling artifact or explicit reason profiling was not needed before promotion.",
+            "",
+        ]
+    )
+
+
+def plan_doc(contract: dict) -> str:
+    return "\n".join(
+        [
+            f"# Plan: {contract['task_name']}",
+            "",
+            "1. Review `op_spec.json`, `baseline_op.py`, and source-analysis evidence.",
+            "2. Implement one candidate in `candidates/candidate.py`.",
+            f"3. Run `{contract['validation_command']}` and archive the result.",
+            f"4. Run `{contract['evaluation_command']}` and append benchmark evidence.",
+            "5. Record profile evidence when benchmark results need explanation.",
+            "6. Promote only when the task contract and evidence requirements are satisfied.",
+            "",
+        ]
+    )
+
+
+def initialize_kda_files(workspace: Path, report: dict, contract: dict) -> None:
+    for dirname in ("docs", "runs", "outputs", "profile"):
+        (workspace / dirname).mkdir(parents=True, exist_ok=True)
+    write(
+        workspace / "task_contract.json",
+        json.dumps(contract, ensure_ascii=False, indent=2),
+    )
+    write(workspace / "docs" / "draft.md", draft_doc(report, contract))
+    write(workspace / "docs" / "plan.md", plan_doc(contract))
+    if not (workspace / "candidates.jsonl").exists():
+        write(workspace / "candidates.jsonl", "")
+    if not (workspace / "benchmark.csv").exists():
+        with (workspace / "benchmark.csv").open(
+            "w", newline="", encoding="utf-8"
+        ) as handle:
+            writer = csv.DictWriter(
+                handle,
+                fieldnames=[
+                    "time",
+                    "candidate_id",
+                    "baseline_median_ms",
+                    "candidate_median_ms",
+                    "speedup",
+                    "run_path",
+                ],
+            )
+            writer.writeheader()
+
+
+def create_kernel_lab_workspace(params, **kwargs):
+    del kwargs
+    try:
+        report = load_report_from_params(params)
+    except OSError as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+    if not isinstance(report, dict):
+        return json.dumps(
+            {"success": False, "error": "Provide op_report_path or op_report."}
+        )
+    return json.dumps(create_workspace_from_report(report, params), ensure_ascii=False)
+
+
+def create_kernel_lab_task(params, **kwargs):
+    del kwargs
+    try:
+        report = load_report_from_params(params)
+    except OSError as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+    if not isinstance(report, dict):
+        return json.dumps(
+            {"success": False, "error": "Provide op_report_path or op_report."}
+        )
+    result = create_workspace_from_report(report, params)
+    if not result.get("success"):
+        return json.dumps(result, ensure_ascii=False)
+    workspace = Path(result["workspace"])
+    contract = default_task_contract(report, params.get("task_contract"))
+    initialize_kda_files(workspace, report, contract)
+    result.update(
+        {
+            "task_contract": contract,
+            "kda_files": [
+                str(workspace / "task_contract.json"),
+                str(workspace / "docs" / "draft.md"),
+                str(workspace / "docs" / "plan.md"),
+                str(workspace / "candidates.jsonl"),
+                str(workspace / "benchmark.csv"),
+            ],
+        }
+    )
+    result["files"] = sorted(
+        str(path) for path in workspace.rglob("*") if path.is_file()
+    )
+    return json.dumps(result, ensure_ascii=False)
+
+
+def replay_inputs_template() -> str:
+    return """from pathlib import Path
+
+import torch
+
+
+FIXTURE_PATH = Path(__file__).with_name("inputs.pt")
+
+
+def load_fixture() -> dict:
+    if not FIXTURE_PATH.exists():
+        raise FileNotFoundError(
+            "Missing inputs.pt replay fixture. Capture a real vLLM op invocation first "
+            "and save {'args': [...], 'kwargs': {...}} or {'kwargs': {...}} with torch.save."
+        )
+    fixture = torch.load(FIXTURE_PATH, map_location="cuda" if torch.cuda.is_available() else "cpu")
+    if not isinstance(fixture, dict):
+        raise TypeError("inputs.pt must contain a dict with args/kwargs/expected fields")
+    fixture.setdefault("args", [])
+    fixture.setdefault("kwargs", {})
+    return fixture
+"""
+
+
+def replay_baseline_template() -> str:
+    return """import importlib
+import json
+from pathlib import Path
+
+from inputs import load_fixture
+
+
+SPEC = json.loads(Path(__file__).with_name("replay_spec.json").read_text(encoding="utf-8"))
+
+
+def _target_callable():
+    module = importlib.import_module(SPEC["target_module"])
+    target = module
+    for part in SPEC["target_function"].split("."):
+        target = getattr(target, part)
+    return target
+
+
+def reference_kernel(*args, **kwargs):
+    return _target_callable()(*args, **kwargs)
+
+
+def run_reference_from_fixture():
+    fixture = load_fixture()
+    return reference_kernel(*fixture.get("args", []), **fixture.get("kwargs", {}))
+
+
+if __name__ == "__main__":
+    output = run_reference_from_fixture()
+    print({"ok": True, "output_type": type(output).__name__})
+"""
+
+
+def replay_candidate_template() -> str:
+    return """from baseline_op import reference_kernel
+
+
+def candidate_kernel(*args, **kwargs):
+    # Replace this oracle call with an optimized implementation.
+    return reference_kernel(*args, **kwargs)
+"""
+
+
+def replay_test_template() -> str:
     return """import json
 from pathlib import Path
 
 import torch
 
-
-SPEC_PATH = Path(__file__).with_name("op_spec.json")
-
-
-def load_spec() -> dict:
-    return json.loads(SPEC_PATH.read_text(encoding="utf-8"))
-
-
-def dtype_from_spec(spec: dict) -> torch.dtype:
-    name = spec.get("dtype", "float32").lower()
-    if name in {"bf16", "bfloat16"}:
-        return torch.bfloat16
-    if name in {"fp16", "float16", "half"}:
-        return torch.float16
-    if name in {"fp32", "float32"}:
-        return torch.float32
-    raise ValueError(f"Unsupported dtype: {name}")
-
-
-def make_inputs(seed: int = 0) -> dict[str, torch.Tensor]:
-    spec = load_spec()
-    device = torch.device(spec.get("device", "cuda"))
-    if device.type == "cuda" and not torch.cuda.is_available():
-        raise RuntimeError("CUDA/ROCm torch device requested but unavailable")
-    dtype = dtype_from_spec(spec)
-    generator = torch.Generator(device=device)
-    generator.manual_seed(seed)
-    shape = spec["shape"]
-    op = spec["semantic_template"]
-    if op == "rms_norm":
-        x = torch.randn(tuple(shape["x"]), device=device, dtype=dtype, generator=generator)
-        weight = torch.randn((shape["x"][-1],), device=device, dtype=dtype, generator=generator)
-        return {"x": x.contiguous(), "weight": weight.contiguous(), "eps": float(spec.get("params", {}).get("eps", 1e-6))}
-    if op == "silu_and_mul":
-        x = torch.randn(tuple(shape["x"]), device=device, dtype=dtype, generator=generator)
-        gate = torch.randn(tuple(shape["gate"]), device=device, dtype=dtype, generator=generator)
-        return {"x": x.contiguous(), "gate": gate.contiguous()}
-    if op == "rotary_embedding":
-        q = torch.randn(tuple(shape["q"]), device=device, dtype=dtype, generator=generator)
-        k = torch.randn(tuple(shape["k"]), device=device, dtype=dtype, generator=generator)
-        positions = torch.arange(shape["positions"][0], device=device, dtype=torch.long)
-        return {"q": q.contiguous(), "k": k.contiguous(), "positions": positions}
-    raise ValueError(f"Unsupported op template: {op}")
-"""
-
-
-def baseline_template(template: str) -> str:
-    return """from baseline_op import reference_kernel
-
-
-__all__ = ["reference_kernel"]
-"""
-
-
-def baseline_op_template(template: str) -> str:
-    if template == "rms_norm":
-        body = """import torch
-
-
-def reference_kernel(x: torch.Tensor, weight: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
-    variance = x.float().pow(2).mean(dim=-1, keepdim=True)
-    y = x.float() * torch.rsqrt(variance + eps)
-    return (y * weight.float()).to(dtype=x.dtype)
-"""
-    elif template == "silu_and_mul":
-        body = """import torch
-
-
-def reference_kernel(x: torch.Tensor, gate: torch.Tensor) -> torch.Tensor:
-    return torch.nn.functional.silu(x) * gate
-"""
-    elif template == "rotary_embedding":
-        body = """import torch
-
-
-def reference_kernel(q: torch.Tensor, k: torch.Tensor, positions: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-    # Minimal placeholder reference for workspace creation.
-    # Replace with the exact vLLM rotary implementation before optimizing.
-    del positions
-    return q, k
-"""
-    else:
-        raise ValueError(f"Unsupported template: {template}")
-
-    return body + """
-
-def main() -> int:
-    from inputs import make_inputs
-
-    inputs = make_inputs(seed=123)
-    with torch.inference_mode():
-        output = reference_kernel(**inputs)
-        values = output if isinstance(output, tuple) else (output,)
-        if any(value.is_cuda for value in values):
-            torch.cuda.synchronize()
-    print({"ok": True, "output_shapes": [list(value.shape) for value in values]})
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
-"""
-
-
-def candidate_template() -> str:
-    return """from baseline import reference_kernel
-
-
-def candidate_kernel(**kwargs):
-    # Replace this placeholder with Triton/HIP/ASM implementation.
-    return reference_kernel(**kwargs)
-"""
-
-
-def test_template() -> str:
-    return """import torch
-
-from baseline import reference_kernel
+from baseline_op import reference_kernel
 from candidates.candidate import candidate_kernel
-from inputs import load_spec, make_inputs
+from inputs import load_fixture
+
+
+SPEC = json.loads(Path(__file__).with_name("replay_spec.json").read_text(encoding="utf-8"))
 
 
 def flatten(value):
     if isinstance(value, tuple):
         return value
+    if isinstance(value, list):
+        return tuple(value)
     return (value,)
 
 
+def compare(actual, expected):
+    actual_items = flatten(actual)
+    expected_items = flatten(expected)
+    if len(actual_items) != len(expected_items):
+        return False, f"output length mismatch: {len(actual_items)} != {len(expected_items)}"
+    atol = float(SPEC.get("tolerance", {}).get("atol", 1e-3))
+    rtol = float(SPEC.get("tolerance", {}).get("rtol", 1e-3))
+    for index, (act, exp) in enumerate(zip(actual_items, expected_items)):
+        if isinstance(act, torch.Tensor) and isinstance(exp, torch.Tensor):
+            if not torch.allclose(act, exp, atol=atol, rtol=rtol):
+                diff = (act.float() - exp.float()).abs().max().item()
+                return False, f"tensor {index} mismatch: max_abs_error={diff}"
+        elif act != exp:
+            return False, f"value {index} mismatch: {act!r} != {exp!r}"
+    return True, "ok"
+
+
 def main() -> int:
-    spec = load_spec()
-    inputs = make_inputs(seed=123)
+    fixture = load_fixture()
+    args = fixture.get("args", [])
+    kwargs = fixture.get("kwargs", {})
     with torch.inference_mode():
-        expected = flatten(reference_kernel(**inputs))
-        actual = flatten(candidate_kernel(**inputs))
-        if any(t.is_cuda for t in expected + actual):
+        expected = fixture.get("expected")
+        if expected is None:
+            expected = reference_kernel(*args, **kwargs)
+        actual = candidate_kernel(*args, **kwargs)
+        flat = flatten(actual) + flatten(expected)
+        if any(isinstance(value, torch.Tensor) and value.is_cuda for value in flat):
             torch.cuda.synchronize()
-    atol = float(spec["tolerance"]["atol"])
-    rtol = float(spec["tolerance"]["rtol"])
-    ok = len(expected) == len(actual) and all(torch.allclose(a, e, atol=atol, rtol=rtol) for a, e in zip(actual, expected))
-    max_error = max((a.float() - e.float()).abs().max().item() for a, e in zip(actual, expected))
-    print({"correct": ok, "max_abs_error": max_error, "atol": atol, "rtol": rtol})
+    ok, message = compare(actual, expected)
+    print({"correct": ok, "message": message})
     return 0 if ok else 1
 
 
@@ -2119,7 +336,7 @@ if __name__ == "__main__":
 """
 
 
-def benchmark_template() -> str:
+def replay_benchmark_template() -> str:
     return """import json
 import time
 from pathlib import Path
@@ -2127,53 +344,43 @@ from statistics import median
 
 import torch
 
-from baseline import reference_kernel
+from baseline_op import reference_kernel
 from candidates.candidate import candidate_kernel
-from inputs import load_spec, make_inputs
+from inputs import load_fixture
 
 
-def sync(values):
-    flat = values if isinstance(values, tuple) else (values,)
-    if any(isinstance(v, torch.Tensor) and v.is_cuda for v in flat):
+SPEC = json.loads(Path(__file__).with_name("replay_spec.json").read_text(encoding="utf-8"))
+
+
+def sync(value):
+    values = value if isinstance(value, tuple) else (value,)
+    if any(isinstance(item, torch.Tensor) and item.is_cuda for item in values):
         torch.cuda.synchronize()
 
 
-def run_once(fn, inputs):
-    return fn(**inputs)
-
-
-def bench(fn, inputs, warmup, repeats):
+def bench(fn, args, kwargs, warmup, repeats):
+    times = []
     with torch.inference_mode():
         for _ in range(warmup):
-            sync(run_once(fn, inputs))
-        if any(t.is_cuda for t in inputs.values() if isinstance(t, torch.Tensor)):
-            times = []
-            for _ in range(repeats):
-                start = torch.cuda.Event(enable_timing=True)
-                end = torch.cuda.Event(enable_timing=True)
-                start.record()
-                out = run_once(fn, inputs)
-                end.record()
-                sync(out)
-                times.append(start.elapsed_time(end))
-        else:
-            times = []
-            for _ in range(repeats):
-                start = time.perf_counter()
-                sync(run_once(fn, inputs))
-                times.append((time.perf_counter() - start) * 1000)
+            sync(fn(*args, **kwargs))
+        for _ in range(repeats):
+            start = time.perf_counter()
+            sync(fn(*args, **kwargs))
+            times.append((time.perf_counter() - start) * 1000)
     return {"median_ms": median(times), "min_ms": min(times), "max_ms": max(times), "repeats": repeats}
 
 
 def main():
-    spec = load_spec()
-    inputs = make_inputs(seed=123)
-    warmup = int(spec["benchmark"]["warmup"])
-    repeats = int(spec["benchmark"]["repeats"])
-    baseline = bench(reference_kernel, inputs, warmup, repeats)
-    candidate = bench(candidate_kernel, inputs, warmup, repeats)
+    fixture = load_fixture()
+    args = fixture.get("args", [])
+    kwargs = fixture.get("kwargs", {})
+    cfg = SPEC.get("benchmark", {})
+    warmup = int(cfg.get("warmup", 10))
+    repeats = int(cfg.get("repeats", 50))
+    baseline = bench(reference_kernel, args, kwargs, warmup, repeats)
+    candidate = bench(candidate_kernel, args, kwargs, warmup, repeats)
     speedup = baseline["median_ms"] / candidate["median_ms"] if candidate["median_ms"] else 0.0
-    result = {"kernel_id": spec["kernel_id"], "baseline": baseline, "candidate": candidate, "speedup": speedup}
+    result = {"baseline": baseline, "candidate": candidate, "speedup": speedup}
     Path("results.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result, indent=2))
 
@@ -2183,20 +390,24 @@ if __name__ == "__main__":
 """
 
 
-def readme_template() -> str:
-    return """# Extracted vLLM Custom Op Workspace
+def replay_readme_template() -> str:
+    return """# vLLM Op Replay Workspace
 
-This workspace was generated by `extract_vllm_custom_op_candidate`.
+This workspace was generated from a codeScope hotspot resolution report. It is
+for ops that do not yet have a fixed kernelLab semantic template.
 
-## Files
+## Required Fixture
 
-- `op_spec.json`: trace-derived operation facts and wrapper matches.
-- `baseline_op.py`: standalone trusted PyTorch reference implementation.
-- `baseline.py`: compatibility re-export of `reference_kernel`.
-- `inputs.py`: deterministic synthetic input generation.
-- `test_correctness.py`: candidate-vs-reference correctness check.
-- `benchmark.py`: baseline/candidate timing harness.
-- `candidates/candidate.py`: placeholder implementation for an agent to replace.
+Place a torch-saved `inputs.pt` next to this README. Expected format:
+
+```python
+{
+    "args": [...],
+    "kwargs": {...},
+    # optional; if omitted, baseline_op.reference_kernel is used as oracle
+    "expected": ...
+}
+```
 
 ## Commands
 
@@ -2206,544 +417,120 @@ python test_correctness.py
 python benchmark.py
 ```
 
-For profiling just the baseline op:
-
-```bash
-rocprofv3 --hip-trace --kernel-trace --output-format csv -d ./rocprof_baseline -- python baseline_op.py
-```
-
-Do not patch vLLM directly until a candidate is correct and measurably faster.
+Replace `candidates/candidate.py` with the optimized implementation, then use
+kernelLab validation, benchmark, rocProf profiling, and promotion tools.
 """
 
 
-def build_op_report(params: dict) -> tuple[dict | None, dict | None]:
-    container_name = params.get("container_name")
-    vllm_repo_param = params.get("vllm_repo_path")
-    vllm_repo = Path(vllm_repo_param) if vllm_repo_param else None
-    if not container_name:
-        if not vllm_repo:
-            return None, {
-                "success": False,
-                "error": "Provide either container_name or vllm_repo_path.",
-            }
-        try:
-            repo_exists = vllm_repo.exists()
-        except OSError:
-            repo_exists = False
-        if not repo_exists:
-            return None, {
-                "success": False,
-                "error": f"vllm_repo_path does not exist: {vllm_repo}",
-            }
+def load_resolution_from_params(params: dict) -> dict:
+    if params.get("resolution_report_path"):
+        return load_json(Path(params["resolution_report_path"]).expanduser())
+    report = params.get("resolution_report")
+    if isinstance(report, dict):
+        return report
+    return {}
 
-    kernel_name = params["kernel_name"]
-    template = infer_template(kernel_name, params.get("semantic_template"))
-    if not template:
-        return None, {
-            "success": False,
-            "error": f"Unsupported or unknown kernel template for {kernel_name}",
-            "supported_templates": sorted(SUPPORTED_TEMPLATES),
-        }
 
-    shape, shape_inference = infer_shape(params, template, kernel_name, container_name)
-    try:
-        if container_name:
-            vllm_info, wrapper_matches, implementation_matches = (
-                search_vllm_wrappers_in_container(
-                    container_name,
-                    vllm_repo_param,
-                    template,
-                    kernel_name,
-                    params.get("container_workdir") or CONTAINER_HELPER_DIR,
-                )
-            )
-        else:
-            vllm_info = {
-                "repo_path": str(vllm_repo),
-                "package_path": str(vllm_repo / "vllm"),
-                "distribution": None,
-                "imported_paths": {},
-                "resolved_by": "host_path",
-                "search_method": "host_ast",
-            }
-            wrapper_matches = search_vllm_wrappers(vllm_repo, template, kernel_name)
-            implementation_matches = []
-    except Exception as exc:
-        return None, {"success": False, "error": str(exc)}
-
-    report = {
-        "schema_version": 1,
-        "kernel_id": f"{slugify(template)}_{slugify(kernel_name)}",
-        "kernel_name": kernel_name,
-        "semantic_template": template,
-        "dtype": params.get("dtype") or "bfloat16",
-        "device": params.get("device") or "cuda",
-        "shape": shape,
-        "shape_inference": shape_inference,
-        "parameter_analysis": parameter_analysis_for_template(template),
-        "source": {
-            "kind": "vllm_custom_op",
-            "vllm_repo_path": vllm_info["repo_path"],
-            "vllm_package": vllm_info,
-            "container_name": container_name,
-            "trace_path": params.get("trace_path"),
-            "rank": params.get("rank"),
-            "evidence": params.get("source_evidence") or {},
-            "wrapper_matches": wrapper_matches,
-            "implementation_matches": implementation_matches,
-        },
-        "tolerance": {"atol": 1e-3, "rtol": 1e-3},
-        "benchmark": {"warmup": 25, "repeats": 100},
-        "runtime_signature_capture": {
-            "recommended": True,
-            "reason": "Static trace/config inference may miss real dtype, stride, device, scalar values, and layout-specific behavior.",
-            "next_action": None,
-        },
-    }
-    report["runtime_signature_capture"]["next_action"] = (
-        build_signature_capture_next_action(report)
+def infer_replay_target(params: dict, resolution: dict) -> tuple[str, str]:
+    target_module = params.get("target_module") or "vllm._custom_ops"
+    target_function = params.get("target_function")
+    if target_function:
+        return target_module, target_function
+    target = resolution.get("recommended_target") or {}
+    if target.get("kind") == "vllm_custom_op" and target.get("name"):
+        return target_module, target["name"]
+    raise ValueError(
+        "Provide target_function or a resolution_report with a vLLM custom-op recommended_target."
     )
-    return report, None
 
 
-def op_report_markdown(report: dict) -> str:
-    matches = report.get("source", {}).get("wrapper_matches", [])
-    implementation_matches = report.get("source", {}).get("implementation_matches", [])
-    lines = [
-        f"# vLLM Custom Op Report: `{report.get('kernel_name')}`",
-        "",
-        f"- Template: `{report.get('semantic_template')}`",
-        f"- vLLM repo: `{report.get('source', {}).get('vllm_repo_path')}`",
-        f"- Container: `{report.get('source', {}).get('container_name')}`",
-        f"- Shape: `{json.dumps(report.get('shape'), ensure_ascii=False)}`",
-        f"- Shape inference: `{'; '.join(report.get('shape_inference') or [])}`",
-        "",
-        "## Parameter Analysis",
-    ]
-    params = report.get("parameter_analysis") or []
-    if not params:
-        lines.append("No parameter analysis template is available for this op.")
-    for param in params:
-        lines.extend(
-            [
-                f"- `{param.get('name')}` ({param.get('kind')}): {param.get('meaning')}",
-                f"  - Runtime capture value: {param.get('why_capture')}",
-            ]
-        )
-    capture = report.get("runtime_signature_capture") or {}
-    if capture.get("recommended"):
-        lines.extend(
-            [
-                "",
-                "## Runtime Signature Capture Recommendation",
-                "",
-                capture.get("reason", ""),
-            ]
-        )
-        next_action = capture.get("next_action")
-        if next_action:
-            lines.extend(
-                [
-                    "",
-                    f"- Suggested tool: `{next_action.get('tool_name')}`",
-                    f"- Summary: {next_action.get('summary')}",
-                ]
-            )
-    lines.extend(
-        [
-            "",
-            "## Wrapper Matches",
-        ]
-    )
-    if not matches:
-        lines.append("No wrapper matches found.")
-    for match in matches[:10]:
-        all_calls = match.get("enclosing_calls") or []
-        call_names = " ".join(call.get("name", "") for call in all_calls).lower()
-        if any(term in call_names for term in ["moe", "topk", "expert", "quantize"]):
-            lines.extend(
-                [
-                    "",
-                    "### Operator-Level Interpretation",
-                    "",
-                    (
-                        "This wrapper appears to be a fused MoE preparation path. The Python side is not only "
-                        "calling a kernel; it validates expert weight/hidden-state shapes, selects activation and "
-                        "quantization config, allocates output/workspace tensors, prepares token-to-expert routing, "
-                        "and only then reaches the low-level MoE compute path. For performance work, separate "
-                        "Python-side routing/allocation/quantization overhead from the actual fused expert GEMM kernel."
-                    ),
-                ]
-            )
-        lines.extend(
-            [
-                "",
-                f"### `{match.get('path')}:{match.get('line')}`",
-                "",
-                f"- Kind: `{match.get('kind')}`",
-                f"- Qualified name: `{match.get('qualified_name')}`",
-                f"- Purpose: {match.get('purpose')}",
-                f"- Enclosing function: `{match.get('enclosing_function')}`",
-                "",
-                "```python",
-                match.get("context", ""),
-                "```",
-            ]
-        )
-        pre_calls = match.get("pre_kernel_work") or []
-        if pre_calls:
-            lines.extend(["", "#### Pre-call Preparation Summary"])
-            for category, category_calls in grouped_call_analysis(pre_calls):
-                names = ", ".join(
-                    f"`{call.get('name')}`@{call.get('line')}"
-                    for call in category_calls[:6]
-                )
-                more = (
-                    f" (+{len(category_calls) - 6} more)"
-                    if len(category_calls) > 6
-                    else ""
-                )
-                lines.extend(
-                    [
-                        f"- **{category}**: {group_meaning(category)}",
-                        f"  - Evidence: {names}{more}",
-                    ]
-                )
-        calls = match.get("enclosing_calls") or []
-        if calls:
-            lines.extend(["", "#### Enclosing Function Semantic Analysis"])
-            for category, category_calls in grouped_call_analysis(calls):
-                lines.extend(["", f"##### {category}", "", group_meaning(category), ""])
-                for call in category_calls[:8]:
-                    lines.append(
-                        f"- `{call.get('name')}` at line {call.get('line')}: {call.get('purpose')}"
-                    )
-                if len(category_calls) > 8:
-                    lines.append(
-                        f"- ... {len(category_calls) - 8} additional calls in this category omitted from the main report."
-                    )
-
-            lines.extend(["", "#### Raw Call Location Appendix"])
-            raw_locations = ", ".join(
-                f"`{call.get('name')}`:{call.get('line')}" for call in calls[:12]
-            )
-            if len(calls) > 12:
-                raw_locations += f", ... +{len(calls) - 12} more"
-            lines.append(raw_locations)
-
-    lines.extend(["", "## Candidate Native/Triton Implementation Matches"])
-    if not implementation_matches:
-        lines.append(
-            "No implementation matches found in common vLLM native/Triton search roots."
-        )
-    for match in implementation_matches[:20]:
-        lines.extend(
-            [
-                "",
-                f"### `{match.get('path')}:{match.get('line')}`",
-                "",
-                f"- Purpose: {match.get('purpose')}",
-                "",
-                "```",
-                match.get("context", ""),
-                "```",
-            ]
-        )
-    return "\n".join(lines) + "\n"
-
-
-def write_op_report(report: dict, output_root: str | None = None) -> Path:
-    root = Path(output_root or (vaoforce_home() / "kernel_lab_reports"))
-    timestamp = time.strftime("%Y%m%d_%H%M%S")
-    report_dir = (
-        root
-        / f"{slugify(report['semantic_template'])}_{slugify(report['kernel_name'])}_{timestamp}"
-    )
-    report_dir.mkdir(parents=True, exist_ok=True)
-    write(report_dir / "op_report.json", json.dumps(report, indent=2))
-    write(report_dir / "op_report.md", op_report_markdown(report))
-    return report_dir / "op_report.json"
-
-
-def analyze_vllm_kernel_implementation(params, **kwargs):
+def create_vllm_op_replay_workspace(params, **kwargs):
     del kwargs
-    container_name = params.get("container_name")
-    kernel_name = params.get("kernel_name")
-    if not container_name:
-        return json.dumps(
-            {"success": False, "error": "Missing required parameter: container_name"}
-        )
-    if not kernel_name:
-        return json.dumps(
-            {"success": False, "error": "Missing required parameter: kernel_name"}
-        )
     try:
-        vllm_info, wrapper_matches, implementation_matches = (
-            search_vllm_symbols_in_container(
-                container_name,
-                params.get("vllm_repo_path"),
-                kernel_name,
-                params.get("container_workdir") or CONTAINER_HELPER_DIR,
-            )
-        )
-    except Exception as exc:
+        resolution = load_resolution_from_params(params)
+        target_module, target_function = infer_replay_target(params, resolution)
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
         return json.dumps({"success": False, "error": str(exc)})
-    semantic_template = infer_template(kernel_name)
-    report = {
-        "schema_version": 1,
-        "kernel_id": slugify(kernel_name),
-        "kernel_name": kernel_name,
-        "semantic_template": semantic_template or kernel_name,
-        "shape": None,
-        "shape_inference": [],
-        "parameter_analysis": parameter_analysis_for_template(semantic_template or ""),
-        "source": {
-            "kind": "vllm_kernel_implementation",
-            "vllm_repo_path": vllm_info["repo_path"],
-            "vllm_package": vllm_info,
-            "container_name": container_name,
-            "wrapper_matches": wrapper_matches,
-            "implementation_matches": implementation_matches,
-        },
-        "runtime_signature_capture": {
-            "recommended": True,
-            "reason": "Direct source analysis cannot guarantee real runtime shapes/dtypes/strides.",
-            "next_action": build_signature_capture_next_action(
-                {
-                    "kernel_name": kernel_name,
-                    "semantic_template": semantic_template or kernel_name,
-                    "source": {"container_name": container_name},
-                }
-            ),
-        },
-    }
-    report_path = write_op_report(report, params.get("output_root"))
-    return json.dumps(
-        {
-            "success": True,
-            "kernel_name": kernel_name,
-            "op_report": report,
-            "op_report_path": str(report_path),
-            "op_report_md": str(report_path.with_suffix(".md")),
-            "wrapper_matches": wrapper_matches[:10],
-            "implementation_matches": implementation_matches[:20],
-            "next_action": report["runtime_signature_capture"]["next_action"],
-        },
-        ensure_ascii=False,
+    name = params.get("workspace_name") or f"replay_{target_function}"
+    output_root = Path(
+        params.get("output_root") or (Path.home() / ".vaoforce" / "kernel_lab")
     )
-
-
-def shape_missing_response(
-    report: dict, shape_inference: list[str] | None = None
-) -> dict:
-    return {
-        "success": False,
-        "error": "Unable to infer shape for kernel lab baseline.",
-        "op_report": report,
-        "shape_inference": (
-            shape_inference
-            if shape_inference is not None
-            else report.get("shape_inference", [])
-        ),
-        "next_action": {
-            "summary": (
-                "Shape is required to generate a reproducible baseline. "
-                "Provide trace_path, tracelens_csv_dir, model_config_path, "
-                "or set allow_synthetic_shape=true for a low-confidence demo shape."
-            ),
-            "accepted_inputs": [
-                "shape",
-                "trace_path with record_shapes=True",
-                "tracelens_csv_dir containing Input Dims / shape columns",
-                "model_config_path",
-                "allow_synthetic_shape=true",
-            ],
-        },
-    }
-
-
-def create_workspace_from_report(report: dict, params: dict) -> dict:
-    template = report["semantic_template"]
-    kernel_name = report["kernel_name"]
-    if params.get("shape"):
-        report["shape"] = params["shape"]
-        report.setdefault("shape_inference", []).append(
-            "shape provided during workspace creation"
-        )
-    if params.get("dtype"):
-        report["dtype"] = params["dtype"]
-    if params.get("device"):
-        report["device"] = params["device"]
-    if not report.get("shape"):
-        if params.get("allow_synthetic_shape"):
-            report["shape"] = SUPPORTED_TEMPLATES[template]["default_shape"]
-            report.setdefault("shape_inference", []).append(
-                "shape fell back to template synthetic default"
-            )
-        else:
-            return shape_missing_response(report)
-
-    output_root = Path(params.get("output_root") or (vaoforce_home() / "kernel_lab"))
-    timestamp = time.strftime("%Y%m%d_%H%M%S")
-    workspace = output_root / f"{slugify(template)}_{slugify(kernel_name)}_{timestamp}"
+    workspace = output_root / f"{slugify(name)}_{time.strftime('%Y%m%d_%H%M%S')}"
     candidates_dir = workspace / "candidates"
     candidates_dir.mkdir(parents=True, exist_ok=True)
+    (workspace / "runs").mkdir(parents=True, exist_ok=True)
+    (workspace / "profile").mkdir(parents=True, exist_ok=True)
+    (workspace / "outputs").mkdir(parents=True, exist_ok=True)
+    (workspace / "docs").mkdir(parents=True, exist_ok=True)
 
-    op_spec = dict(report)
-    op_spec["params"] = (
-        {"eps": 1e-6} if template == "rms_norm" else report.get("params", {})
-    )
-    write(workspace / "op_spec.json", json.dumps(op_spec, indent=2))
-    write(workspace / "inputs.py", inputs_template())
-    write(workspace / "baseline_op.py", baseline_op_template(template))
-    write(workspace / "baseline.py", baseline_template(template))
-    write(candidates_dir / "__init__.py", "")
-    write(candidates_dir / "candidate.py", candidate_template())
-    write(workspace / "test_correctness.py", test_template())
-    write(workspace / "benchmark.py", benchmark_template())
-    write(workspace / "README.md", readme_template())
-
-    return {
-        "success": True,
-        "workspace": str(workspace),
-        "semantic_template": template,
-        "wrapper_matches": report.get("source", {}).get("wrapper_matches", [])[:10],
-        "files": sorted(str(path) for path in workspace.rglob("*") if path.is_file()),
-        "next_steps": [
-            "Review op_spec.json and baseline.py for semantic accuracy.",
-            "Run python test_correctness.py from the workspace.",
-            "Replace candidates/candidate.py with an optimized implementation.",
-            "Run python benchmark.py and compare results.json.",
-        ],
+    fixture_path = params.get("fixture_path")
+    copied_fixture = None
+    if fixture_path and params.get("copy_fixture", True):
+        copied_fixture = workspace / "inputs.pt"
+        shutil.copy2(Path(fixture_path).expanduser(), copied_fixture)
+    replay_spec = {
+        "schema_version": 1,
+        "kind": "vllm_op_replay",
+        "target_module": target_module,
+        "target_function": target_function,
+        "source_resolution": resolution,
+        "fixture_path": str(copied_fixture or fixture_path) if fixture_path else None,
+        "tolerance": {"atol": 1e-3, "rtol": 1e-3},
+        "benchmark": {"warmup": 10, "repeats": 50},
+        "task_contract": params.get("task_contract") or {},
     }
-
-
-def analyze_vllm_custom_op(params, **kwargs):
-    del kwargs
-    try:
-        report, error = build_op_report(params)
-    except KeyError as exc:
-        return json.dumps(
-            {"success": False, "error": f"Missing required parameter: {exc.args[0]}"}
+    write(
+        workspace / "replay_spec.json",
+        json.dumps(replay_spec, ensure_ascii=False, indent=2),
+    )
+    write(
+        workspace / "resolution_report.json",
+        json.dumps(resolution, ensure_ascii=False, indent=2),
+    )
+    write(workspace / "inputs.py", replay_inputs_template())
+    write(workspace / "baseline_op.py", replay_baseline_template())
+    write(candidates_dir / "__init__.py", "")
+    write(candidates_dir / "candidate.py", replay_candidate_template())
+    write(workspace / "test_correctness.py", replay_test_template())
+    write(workspace / "benchmark.py", replay_benchmark_template())
+    write(workspace / "README.md", replay_readme_template())
+    write(workspace / "candidates.jsonl", "")
+    with (workspace / "benchmark.csv").open(
+        "w", newline="", encoding="utf-8"
+    ) as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=[
+                "time",
+                "candidate_id",
+                "baseline_median_ms",
+                "candidate_median_ms",
+                "speedup",
+                "run_path",
+            ],
         )
-    if error:
-        return json.dumps(error, ensure_ascii=False)
-    report_path = write_op_report(report, params.get("output_root"))
+        writer.writeheader()
     return json.dumps(
         {
             "success": True,
-            "op_report": report,
-            "op_report_path": str(report_path),
-            "op_report_md": str(report_path.with_suffix(".md")),
-            "wrapper_matches": report.get("source", {}).get("wrapper_matches", [])[:10],
-            "shape_inference": report.get("shape_inference", []),
-            "shape_available": bool(report.get("shape")),
-            "parameter_analysis": report.get("parameter_analysis", []),
-            "runtime_signature_capture": report.get("runtime_signature_capture"),
-            "next_action": (report.get("runtime_signature_capture") or {}).get(
-                "next_action"
+            "workspace": str(workspace),
+            "target_module": target_module,
+            "target_function": target_function,
+            "fixture_copied": bool(copied_fixture),
+            "files": sorted(
+                str(path) for path in workspace.rglob("*") if path.is_file()
             ),
+            "next_steps": [
+                "Add inputs.pt if fixture_copied is false.",
+                "Run baseline_op.py to confirm the original vLLM callable can replay the fixture.",
+                "Run test_correctness.py before writing an optimized candidate; baseline_op.py is an oracle wrapper, not the implementation to optimize.",
+                "Establish baseline benchmark with benchmark.py before modifying candidates/candidate.py.",
+                "Edit candidates/candidate.py or ask the agent to generate a Triton/HIP candidate.",
+                "Run validation, benchmark, then rocProf/isaEnc only after correctness passes.",
+            ],
         },
         ensure_ascii=False,
     )
-
-
-def create_kernel_lab_workspace(params, **kwargs):
-    del kwargs
-    if params.get("op_report_path"):
-        try:
-            report = json.loads(
-                Path(params["op_report_path"]).read_text(encoding="utf-8")
-            )
-        except OSError as exc:
-            return json.dumps({"success": False, "error": str(exc)})
-    else:
-        report = params.get("op_report")
-    if not isinstance(report, dict):
-        return json.dumps(
-            {"success": False, "error": "Provide op_report_path or op_report."}
-        )
-    return json.dumps(create_workspace_from_report(report, params), ensure_ascii=False)
-
-
-def capture_vllm_op_signature(params, **kwargs):
-    del kwargs
-    for required in ("container_name", "model", "target_op"):
-        if not params.get(required):
-            return json.dumps(
-                {"success": False, "error": f"Missing required parameter: {required}"}
-            )
-    workflow_id = f"op-signature-{uuid_like()}"
-    status_file = workflow_root() / f"{workflow_id}.status.json"
-    status = {
-        "success": True,
-        "workflow_id": workflow_id,
-        "stage": "submitted",
-        "container_name": params["container_name"],
-        "model": params["model"],
-        "target_op": params["target_op"],
-        "updated_at": time.time(),
-    }
-    write_status(status_file, status)
-    process = multiprocessing.Process(
-        target=run_signature_capture_workflow,
-        args=(str(status_file), params),
-        daemon=False,
-    )
-    process.start()
-    status.update(
-        {"workflow_pid": process.pid, "stage": "running", "updated_at": time.time()}
-    )
-    write_status(status_file, status)
-    return json.dumps(
-        {
-            "success": True,
-            "workflow_id": workflow_id,
-            "workflow_pid": process.pid,
-            "status_file": str(status_file),
-            "container_name": params["container_name"],
-            "target_op": params["target_op"],
-        }
-    )
-
-
-def poll_vllm_op_signature_capture(params, **kwargs):
-    del kwargs
-    try:
-        status_file = Path(params["status_file"])
-    except KeyError:
-        return json.dumps(
-            {"success": False, "error": "Missing required parameter: status_file"}
-        )
-    try:
-        status = read_status(status_file)
-    except OSError as exc:
-        return json.dumps({"success": False, "error": str(exc)})
-    workflow_pid = status.get("workflow_pid")
-    if workflow_pid and status.get("stage") not in {
-        "completed",
-        "failed",
-        "serve_ready_timeout",
-    }:
-        try:
-            os.kill(int(workflow_pid), 0)
-            running = True
-        except ProcessLookupError:
-            running = False
-        except PermissionError:
-            running = True
-        status["running"] = running
-    if status.get("signature_path") and not status.get("samples"):
-        content = read_container_file(
-            status["container_name"], status["signature_path"]
-        )
-        if content:
-            status["samples"] = [
-                json.loads(line) for line in content.splitlines() if line.strip()
-            ]
-            status["sample_count"] = len(status["samples"])
-    write_status(status_file, status)
-    return json.dumps({"success": True, "workflow_status": status}, ensure_ascii=False)
 
 
 def extract_vllm_custom_op_candidate(params, **kwargs):
@@ -2761,5 +548,681 @@ def extract_vllm_custom_op_candidate(params, **kwargs):
     return json.dumps(create_workspace_from_report(report, params), ensure_ascii=False)
 
 
-def uuid_like() -> str:
-    return f"{int(time.time())}-{os.getpid()}-{int(time.time() * 1000000) % 1000000}"
+def record_kernel_candidate(params, **kwargs):
+    del kwargs
+    try:
+        workspace = workspace_path(params["workspace"])
+        candidate_id = params["candidate_id"]
+    except (KeyError, OSError) as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+    record = {
+        "time": utc_timestamp(),
+        "candidate_id": candidate_id,
+        "parent_id": params.get("parent_id"),
+        "status": params.get("status") or "proposed",
+        "hypothesis": params.get("hypothesis"),
+        "changed_files": params.get("changed_files") or [],
+        "notes": params.get("notes"),
+        "metrics": params.get("metrics") or {},
+        "evidence": params.get("evidence") or {},
+    }
+    append_jsonl(workspace / "candidates.jsonl", record)
+    return json.dumps(
+        {
+            "success": True,
+            "record": record,
+            "candidates_path": str(workspace / "candidates.jsonl"),
+        },
+        ensure_ascii=False,
+    )
+
+
+def run_workspace_command(
+    workspace: Path,
+    command: str,
+    timeout_s: int,
+    prefix: str,
+    candidate_id: str | None,
+    container_name: str | None = None,
+    container_workspace: str | None = None,
+) -> dict:
+    run_dir = workspace / "runs" / run_id(prefix, candidate_id)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        if container_name:
+            if not container_workspace:
+                raise ValueError(
+                    "container_workspace is required when container_name is provided"
+                )
+            wrapped = f"cd {shlex.quote(container_workspace)} && {command}"
+            completed = subprocess.run(
+                ["docker", "exec", container_name, "bash", "-lc", wrapped],
+                text=True,
+                capture_output=True,
+                timeout=timeout_s,
+            )
+        else:
+            completed = subprocess.run(
+                command,
+                cwd=workspace,
+                shell=True,
+                text=True,
+                capture_output=True,
+                timeout=timeout_s,
+            )
+        timed_out = False
+        returncode = completed.returncode
+        stdout = completed.stdout
+        stderr = completed.stderr
+    except subprocess.TimeoutExpired as exc:
+        timed_out = True
+        returncode = None
+        stdout = exc.stdout or ""
+        stderr = (exc.stderr or "") + f"\nCommand timed out after {timeout_s} seconds."
+    write(run_dir / "stdout.txt", stdout)
+    write(run_dir / "stderr.txt", stderr)
+    status = {
+        "time": utc_timestamp(),
+        "command": command,
+        "container_name": container_name,
+        "container_workspace": container_workspace,
+        "candidate_id": candidate_id,
+        "returncode": returncode,
+        "timed_out": timed_out,
+        "success": returncode == 0 and not timed_out,
+        "run_dir": str(run_dir),
+    }
+    write(run_dir / "status.json", json.dumps(status, ensure_ascii=False, indent=2))
+    return status
+
+
+def run_kernel_validation(params, **kwargs):
+    del kwargs
+    try:
+        workspace = workspace_path(params["workspace"])
+    except (KeyError, OSError) as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+    try:
+        status = run_workspace_command(
+            workspace,
+            params.get("command") or DEFAULT_VALIDATION_COMMAND,
+            int(params.get("timeout_s") or 300),
+            "validation",
+            params.get("candidate_id"),
+            params.get("container_name"),
+            params.get("container_workspace"),
+        )
+    except (ValueError, subprocess.TimeoutExpired) as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+    append_jsonl(
+        workspace / "candidates.jsonl",
+        {
+            "time": utc_timestamp(),
+            "candidate_id": params.get("candidate_id"),
+            "status": "validated" if status["success"] else "rejected",
+            "evidence": {"validation_run": status["run_dir"]},
+        },
+    )
+    return json.dumps({"success": True, "validation": status}, ensure_ascii=False)
+
+
+def append_benchmark_csv(
+    workspace: Path, candidate_id: str | None, result: dict, run_dir: str
+) -> None:
+    path = workspace / "benchmark.csv"
+    exists = path.exists()
+    with path.open("a", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=[
+                "time",
+                "candidate_id",
+                "baseline_median_ms",
+                "candidate_median_ms",
+                "speedup",
+                "run_path",
+            ],
+        )
+        if not exists:
+            writer.writeheader()
+        writer.writerow(
+            {
+                "time": utc_timestamp(),
+                "candidate_id": candidate_id or "",
+                "baseline_median_ms": (result.get("baseline") or {}).get(
+                    "median_ms", ""
+                ),
+                "candidate_median_ms": (result.get("candidate") or {}).get(
+                    "median_ms", ""
+                ),
+                "speedup": result.get("speedup", ""),
+                "run_path": run_dir,
+            }
+        )
+
+
+def run_kernel_benchmark(params, **kwargs):
+    del kwargs
+    try:
+        workspace = workspace_path(params["workspace"])
+    except (KeyError, OSError) as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+    try:
+        status = run_workspace_command(
+            workspace,
+            params.get("command") or DEFAULT_BENCHMARK_COMMAND,
+            int(params.get("timeout_s") or 600),
+            "benchmark",
+            params.get("candidate_id"),
+            params.get("container_name"),
+            params.get("container_workspace"),
+        )
+    except (ValueError, subprocess.TimeoutExpired) as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+    parsed = None
+    result_path = workspace / "results.json"
+    if result_path.exists():
+        try:
+            parsed = load_json(result_path)
+            shutil.copy2(result_path, Path(status["run_dir"]) / "results.json")
+            append_benchmark_csv(
+                workspace, params.get("candidate_id"), parsed, status["run_dir"]
+            )
+        except (OSError, json.JSONDecodeError) as exc:
+            status["parse_warning"] = str(exc)
+    append_jsonl(
+        workspace / "candidates.jsonl",
+        {
+            "time": utc_timestamp(),
+            "candidate_id": params.get("candidate_id"),
+            "status": "benchmarked" if status["success"] else "rejected",
+            "metrics": parsed or {},
+            "evidence": {"benchmark_run": status["run_dir"]},
+        },
+    )
+    return json.dumps(
+        {"success": True, "benchmark": status, "result": parsed}, ensure_ascii=False
+    )
+
+
+def triton_rms_norm_candidate() -> str:
+    return """import torch
+import triton
+import triton.language as tl
+
+
+@triton.jit
+def _rms_norm_kernel(x, weight, out, n_cols: tl.constexpr, eps: tl.constexpr, BLOCK: tl.constexpr):
+    row = tl.program_id(0)
+    offsets = tl.arange(0, BLOCK)
+    mask = offsets < n_cols
+    x_ptrs = x + row * n_cols + offsets
+    values = tl.load(x_ptrs, mask=mask, other=0.0).to(tl.float32)
+    variance = tl.sum(values * values, axis=0) / n_cols
+    scale = tl.rsqrt(variance + eps)
+    weights = tl.load(weight + offsets, mask=mask, other=0.0).to(tl.float32)
+    result = values * scale * weights
+    tl.store(out + row * n_cols + offsets, result, mask=mask)
+
+
+def _next_power_of_2(value: int) -> int:
+    return 1 << (value - 1).bit_length()
+
+
+def candidate_kernel(**kwargs):
+    x = kwargs["x"]
+    weight = kwargs["weight"]
+    eps = float(kwargs.get("eps", 1e-6))
+    if not x.is_cuda:
+        raise RuntimeError("Triton candidate requires CUDA/ROCm tensor inputs")
+    if x.shape[-1] != weight.numel():
+        raise ValueError("RMSNorm weight length must match the hidden dimension")
+    out = torch.empty_like(x)
+    n_cols = int(x.shape[-1])
+    n_rows = x.numel() // n_cols
+    block = _next_power_of_2(n_cols)
+    if block > 131072:
+        raise ValueError(f"Hidden dimension is too large for this first Triton candidate: {n_cols}")
+    _rms_norm_kernel[(n_rows,)](x, weight, out, n_cols, eps, BLOCK=block)
+    return out
+"""
+
+
+def triton_silu_and_mul_candidate() -> str:
+    return """import torch
+import triton
+import triton.language as tl
+
+
+@triton.jit
+def _silu_and_mul_kernel(x, gate, out, n_elements: tl.constexpr, BLOCK: tl.constexpr):
+    pid = tl.program_id(0)
+    offsets = pid * BLOCK + tl.arange(0, BLOCK)
+    mask = offsets < n_elements
+    x_values = tl.load(x + offsets, mask=mask, other=0.0).to(tl.float32)
+    gate_values = tl.load(gate + offsets, mask=mask, other=0.0).to(tl.float32)
+    result = (x_values / (1.0 + tl.exp(-x_values))) * gate_values
+    tl.store(out + offsets, result, mask=mask)
+
+
+def candidate_kernel(**kwargs):
+    x = kwargs["x"]
+    gate = kwargs["gate"]
+    if not x.is_cuda or not gate.is_cuda:
+        raise RuntimeError("Triton candidate requires CUDA/ROCm tensor inputs")
+    if x.shape != gate.shape:
+        raise ValueError("silu_and_mul inputs must have identical shapes")
+    out = torch.empty_like(x)
+    n_elements = x.numel()
+    block = 1024
+    grid = (triton.cdiv(n_elements, block),)
+    _silu_and_mul_kernel[grid](x, gate, out, n_elements, BLOCK=block)
+    return out
+"""
+
+
+def triton_candidate_source(template: str) -> str | None:
+    if template == "rms_norm":
+        return triton_rms_norm_candidate()
+    if template == "silu_and_mul":
+        return triton_silu_and_mul_candidate()
+    return None
+
+
+def generate_triton_candidate(params, **kwargs):
+    del kwargs
+    try:
+        workspace = workspace_path(params["workspace"])
+        spec = load_json(workspace / "op_spec.json")
+    except (KeyError, OSError, json.JSONDecodeError) as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+    template = spec.get("semantic_template")
+    source = triton_candidate_source(template)
+    if source is None:
+        return json.dumps(
+            {
+                "success": False,
+                "error": f"Unsupported Triton candidate template: {template}",
+                "supported_templates": ["rms_norm", "silu_and_mul"],
+            },
+            ensure_ascii=False,
+        )
+    candidate_id = params.get("candidate_id") or f"triton_{template}"
+    candidate_dir = workspace / "candidates"
+    candidate_dir.mkdir(parents=True, exist_ok=True)
+    named_path = candidate_dir / f"{slugify(candidate_id)}.py"
+    active_path = candidate_dir / "candidate.py"
+    overwrite = params.get("overwrite", True)
+    if named_path.exists() and not overwrite:
+        return json.dumps(
+            {"success": False, "error": f"Candidate already exists: {named_path}"}
+        )
+    write(named_path, source)
+    activated = bool(params.get("activate", True))
+    if activated:
+        write(active_path, source)
+    record = {
+        "time": utc_timestamp(),
+        "candidate_id": candidate_id,
+        "status": "proposed",
+        "hypothesis": f"First Triton implementation for {template}.",
+        "changed_files": [str(named_path)] + ([str(active_path)] if activated else []),
+        "notes": params.get("notes"),
+        "evidence": {"generator": "generate_triton_candidate"},
+    }
+    append_jsonl(workspace / "candidates.jsonl", record)
+    return json.dumps(
+        {
+            "success": True,
+            "candidate_id": candidate_id,
+            "candidate_path": str(named_path),
+            "active_candidate_path": str(active_path) if activated else None,
+            "activated": activated,
+            "record": record,
+            "next_steps": [
+                "Run run_kernel_validation for correctness.",
+                "Run run_kernel_benchmark if correctness passes.",
+                "Profile before promotion if benchmark results need explanation.",
+            ],
+        },
+        ensure_ascii=False,
+    )
+
+
+def hip_rms_norm_source() -> str:
+    return r"""#include <torch/extension.h>
+#include <ATen/ATen.h>
+#include <ATen/hip/HIPContext.h>
+#include <hip/hip_runtime.h>
+
+
+template <typename scalar_t>
+__global__ void rms_norm_kernel(const scalar_t* __restrict__ x,
+                                const scalar_t* __restrict__ weight,
+                                scalar_t* __restrict__ out,
+                                int rows,
+                                int cols,
+                                float eps) {
+  extern __shared__ float smem[];
+  int row = blockIdx.x;
+  int tid = threadIdx.x;
+  float sum = 0.0f;
+  for (int col = tid; col < cols; col += blockDim.x) {
+    float v = static_cast<float>(x[row * cols + col]);
+    sum += v * v;
+  }
+  smem[tid] = sum;
+  __syncthreads();
+  for (int stride = blockDim.x / 2; stride > 0; stride >>= 1) {
+    if (tid < stride) smem[tid] += smem[tid + stride];
+    __syncthreads();
+  }
+  float scale = rsqrtf(smem[0] / static_cast<float>(cols) + eps);
+  for (int col = tid; col < cols; col += blockDim.x) {
+    float v = static_cast<float>(x[row * cols + col]);
+    float w = static_cast<float>(weight[col]);
+    out[row * cols + col] = static_cast<scalar_t>(v * scale * w);
+  }
+}
+
+
+torch::Tensor rms_norm(torch::Tensor x, torch::Tensor weight, double eps) {
+  TORCH_CHECK(x.is_cuda(), "x must be a CUDA/HIP tensor");
+  TORCH_CHECK(weight.is_cuda(), "weight must be a CUDA/HIP tensor");
+  TORCH_CHECK(x.is_contiguous(), "x must be contiguous");
+  TORCH_CHECK(weight.is_contiguous(), "weight must be contiguous");
+  TORCH_CHECK(x.dim() >= 2, "x must have at least 2 dims");
+  auto out = torch::empty_like(x);
+  int cols = static_cast<int>(x.size(-1));
+  int rows = static_cast<int>(x.numel() / cols);
+  int threads = 256;
+  size_t shared = threads * sizeof(float);
+  hipStream_t stream = at::hip::getCurrentHIPStream();
+  AT_DISPATCH_FLOATING_TYPES_AND2(at::kHalf, at::kBFloat16, x.scalar_type(), "rms_norm_hip", [&] {
+    rms_norm_kernel<scalar_t><<<rows, threads, shared, stream>>>(
+        x.data_ptr<scalar_t>(), weight.data_ptr<scalar_t>(), out.data_ptr<scalar_t>(),
+        rows, cols, static_cast<float>(eps));
+  });
+  return out;
+}
+
+
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+  m.def("rms_norm", &rms_norm, "RMSNorm HIP candidate");
+}
+"""
+
+
+def hip_silu_and_mul_source() -> str:
+    return r"""#include <torch/extension.h>
+#include <ATen/ATen.h>
+#include <ATen/hip/HIPContext.h>
+#include <hip/hip_runtime.h>
+
+
+template <typename scalar_t>
+__global__ void silu_and_mul_kernel(const scalar_t* __restrict__ x,
+                                    const scalar_t* __restrict__ gate,
+                                    scalar_t* __restrict__ out,
+                                    int64_t n) {
+  int64_t idx = blockIdx.x * blockDim.x + threadIdx.x;
+  int64_t stride = blockDim.x * gridDim.x;
+  for (; idx < n; idx += stride) {
+    float xv = static_cast<float>(x[idx]);
+    float gv = static_cast<float>(gate[idx]);
+    float silu = xv / (1.0f + expf(-xv));
+    out[idx] = static_cast<scalar_t>(silu * gv);
+  }
+}
+
+
+torch::Tensor silu_and_mul(torch::Tensor x, torch::Tensor gate) {
+  TORCH_CHECK(x.is_cuda() && gate.is_cuda(), "inputs must be CUDA/HIP tensors");
+  TORCH_CHECK(x.is_contiguous() && gate.is_contiguous(), "inputs must be contiguous");
+  TORCH_CHECK(x.sizes() == gate.sizes(), "x and gate must have identical shapes");
+  auto out = torch::empty_like(x);
+  int threads = 256;
+  int blocks = static_cast<int>((x.numel() + threads - 1) / threads);
+  blocks = blocks > 4096 ? 4096 : blocks;
+  hipStream_t stream = at::hip::getCurrentHIPStream();
+  AT_DISPATCH_FLOATING_TYPES_AND2(at::kHalf, at::kBFloat16, x.scalar_type(), "silu_and_mul_hip", [&] {
+    silu_and_mul_kernel<scalar_t><<<blocks, threads, 0, stream>>>(
+        x.data_ptr<scalar_t>(), gate.data_ptr<scalar_t>(), out.data_ptr<scalar_t>(), x.numel());
+  });
+  return out;
+}
+
+
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+  m.def("silu_and_mul", &silu_and_mul, "SiLU and multiply HIP candidate");
+}
+"""
+
+
+def hip_candidate_python(template: str, extension_name: str) -> str:
+    if template == "rms_norm":
+        call = 'return _ext.rms_norm(kwargs["x"], kwargs["weight"], float(kwargs.get("eps", 1e-6)))'
+    elif template == "silu_and_mul":
+        call = 'return _ext.silu_and_mul(kwargs["x"], kwargs["gate"])'
+    else:
+        raise ValueError(f"Unsupported HIP template: {template}")
+    return f"""from pathlib import Path
+
+from torch.utils.cpp_extension import load
+
+
+_SRC = Path(__file__).with_name("{extension_name}.cpp")
+_BUILD = Path(__file__).resolve().parents[1] / "build" / "{extension_name}"
+_BUILD.mkdir(parents=True, exist_ok=True)
+
+_ext = load(
+    name="{extension_name}",
+    sources=[str(_SRC)],
+    build_directory=str(_BUILD),
+    verbose=False,
+)
+
+
+def candidate_kernel(**kwargs):
+    {call}
+"""
+
+
+def hip_source_for_template(template: str) -> str | None:
+    if template == "rms_norm":
+        return hip_rms_norm_source()
+    if template == "silu_and_mul":
+        return hip_silu_and_mul_source()
+    return None
+
+
+def generate_hip_candidate(params, **kwargs):
+    del kwargs
+    try:
+        workspace = workspace_path(params["workspace"])
+        spec = load_json(workspace / "op_spec.json")
+    except (KeyError, OSError, json.JSONDecodeError) as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+    template = spec.get("semantic_template")
+    source = hip_source_for_template(template)
+    if source is None:
+        return json.dumps(
+            {
+                "success": False,
+                "error": f"Unsupported HIP candidate template: {template}",
+                "supported_templates": ["rms_norm", "silu_and_mul"],
+            },
+            ensure_ascii=False,
+        )
+    candidate_id = params.get("candidate_id") or f"hip_{template}"
+    extension_name = slugify(candidate_id)
+    candidate_dir = workspace / "candidates"
+    candidate_dir.mkdir(parents=True, exist_ok=True)
+    source_path = candidate_dir / f"{extension_name}.cpp"
+    named_path = candidate_dir / f"{extension_name}.py"
+    active_path = candidate_dir / "candidate.py"
+    overwrite = params.get("overwrite", True)
+    if (source_path.exists() or named_path.exists()) and not overwrite:
+        return json.dumps(
+            {"success": False, "error": f"Candidate already exists: {named_path}"}
+        )
+    write(source_path, source)
+    py_source = hip_candidate_python(template, extension_name)
+    write(named_path, py_source)
+    activated = bool(params.get("activate", True))
+    if activated:
+        write(active_path, py_source)
+    record = {
+        "time": utc_timestamp(),
+        "candidate_id": candidate_id,
+        "status": "proposed",
+        "hypothesis": f"First HIP/C++ torch extension implementation for {template}.",
+        "changed_files": [str(source_path), str(named_path)]
+        + ([str(active_path)] if activated else []),
+        "notes": params.get("notes"),
+        "evidence": {"generator": "generate_hip_candidate"},
+    }
+    append_jsonl(workspace / "candidates.jsonl", record)
+    return json.dumps(
+        {
+            "success": True,
+            "candidate_id": candidate_id,
+            "candidate_path": str(named_path),
+            "source_path": str(source_path),
+            "active_candidate_path": str(active_path) if activated else None,
+            "activated": activated,
+            "record": record,
+            "next_steps": [
+                "Run run_kernel_validation in the ROCm container so torch can compile the HIP extension.",
+                "Run run_kernel_benchmark if correctness passes.",
+                "Use rocProf or isaEnc if the HIP candidate is slower than baseline.",
+            ],
+        },
+        ensure_ascii=False,
+    )
+
+
+def latest_run(
+    workspace: Path, prefix: str, candidate_id: str | None = None
+) -> Path | None:
+    runs = workspace / "runs"
+    if not runs.exists():
+        return None
+    matches = sorted(runs.glob(f"{prefix}_*"), key=lambda path: path.name, reverse=True)
+    if candidate_id:
+        slug = slugify(candidate_id)
+        matches = [path for path in matches if f"_{slug}_" in path.name]
+    return matches[0] if matches else None
+
+
+def run_status_success(path: Path | None) -> bool:
+    if path is None:
+        return False
+    status_file = path / "status.json" if path.is_dir() else path
+    try:
+        return bool(load_json(status_file).get("success"))
+    except (OSError, json.JSONDecodeError):
+        return False
+
+
+def promote_kernel_candidate(params, **kwargs):
+    del kwargs
+    try:
+        workspace = workspace_path(params["workspace"])
+        candidate_id = params["candidate_id"]
+    except (KeyError, OSError) as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+    validation_path = (
+        Path(params["validation_run"]).expanduser()
+        if params.get("validation_run")
+        else latest_run(workspace, "validation", candidate_id)
+    )
+    benchmark_path = (
+        Path(params["benchmark_run"]).expanduser()
+        if params.get("benchmark_run")
+        else latest_run(workspace, "benchmark", candidate_id)
+    )
+    if not run_status_success(validation_path):
+        return json.dumps(
+            {
+                "success": False,
+                "error": "Cannot promote without a successful validation run.",
+                "validation_run": str(validation_path) if validation_path else None,
+            }
+        )
+    if not run_status_success(benchmark_path):
+        return json.dumps(
+            {
+                "success": False,
+                "error": "Cannot promote without a successful benchmark run.",
+                "benchmark_run": str(benchmark_path) if benchmark_path else None,
+            }
+        )
+    record = {
+        "time": utc_timestamp(),
+        "candidate_id": candidate_id,
+        "status": "promoted",
+        "summary": params["summary"],
+        "evidence": {
+            "validation_run": str(validation_path),
+            "benchmark_run": str(benchmark_path),
+            "profile_record": params.get("profile_record"),
+        },
+    }
+    append_jsonl(workspace / "candidates.jsonl", record)
+    write(
+        workspace / "PROMOTED_CANDIDATE.json",
+        json.dumps(record, ensure_ascii=False, indent=2),
+    )
+    return json.dumps({"success": True, "promotion": record}, ensure_ascii=False)
+
+
+def record_kernel_profile_artifact(params, **kwargs):
+    del kwargs
+    try:
+        workspace = workspace_path(params["workspace"])
+        candidate_id = params["candidate_id"]
+        profiler = params["profiler"]
+    except (KeyError, OSError) as exc:
+        return json.dumps({"success": False, "error": str(exc)})
+    profile_dir = workspace / "profile" / run_id(slugify(profiler), candidate_id)
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    copied = []
+    artifact_paths = params.get("artifact_paths") or []
+    if params.get("copy_artifacts"):
+        for raw_path in artifact_paths:
+            src = Path(raw_path).expanduser()
+            if src.is_file():
+                dst = profile_dir / src.name
+                shutil.copy2(src, dst)
+                copied.append(str(dst))
+            elif src.is_dir():
+                dst = profile_dir / src.name
+                shutil.copytree(src, dst, dirs_exist_ok=True)
+                copied.append(str(dst))
+    record = {
+        "time": utc_timestamp(),
+        "candidate_id": candidate_id,
+        "profiler": profiler,
+        "artifact_paths": artifact_paths,
+        "copied_artifacts": copied,
+        "summary": params.get("summary"),
+        "metrics": params.get("metrics") or {},
+        "warnings": params.get("warnings") or [],
+        "record_dir": str(profile_dir),
+    }
+    write(
+        profile_dir / "profile_record.json",
+        json.dumps(record, ensure_ascii=False, indent=2),
+    )
+    append_jsonl(workspace / "profile" / "profile_records.jsonl", record)
+    append_jsonl(
+        workspace / "candidates.jsonl",
+        {
+            "time": utc_timestamp(),
+            "candidate_id": candidate_id,
+            "status": "benchmarked",
+            "evidence": {"profile_record": str(profile_dir / "profile_record.json")},
+        },
+    )
+    return json.dumps({"success": True, "profile_record": record}, ensure_ascii=False)

@@ -230,7 +230,7 @@ def archive_project_manager_message(project: dict, closure: dict) -> None:
     save_experience_db(db)
 
 
-def speak_to_project_manager(params, **kwargs):
+def talk_to_project_manager(params, **kwargs):
     del kwargs
     message = (params.get("message") or "").strip()
     if not message:
@@ -275,11 +275,287 @@ def speak_to_project_manager(params, **kwargs):
     )
 
 
+def speak_to_project_manager(params, **kwargs):
+    return talk_to_project_manager(params, **kwargs)
+
+
 def atomic_write_json(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
+
+
+def audit_log_path(project: dict) -> Path:
+    return Path(project["workspace"]) / "project_audit.jsonl"
+
+
+def retrospective_input_path(project: dict) -> Path:
+    return Path(project["workspace"]) / "project_retrospective_input.json"
+
+
+def compact_audit_value(value, limit: int = 6000):
+    if value is None or isinstance(value, (int, float, bool)):
+        return value
+    if isinstance(value, str):
+        return value if len(value) <= limit else value[:limit] + "…"
+    try:
+        text = json.dumps(value, ensure_ascii=False, default=str)
+    except TypeError:
+        text = str(value)
+    return text if len(text) <= limit else text[:limit] + "…"
+
+
+def normalize_audit_event(event: dict) -> dict:
+    now = utc_now()
+    payload = {
+        "event_id": event.get("event_id") or f"audit-{uuid.uuid4().hex[:12]}",
+        "event_type": event.get("event_type") or "event",
+        "recorded_at": event.get("recorded_at") or now,
+    }
+    for key, value in event.items():
+        if key in payload:
+            continue
+        payload[key] = compact_audit_value(value)
+    return payload
+
+
+def append_project_audit_event(project_or_code, event: dict) -> dict | None:
+    try:
+        if isinstance(project_or_code, dict):
+            project = project_or_code
+        else:
+            project = load_project_by_uuid(resolve_uuid(code=project_or_code))
+        payload = normalize_audit_event(
+            {
+                "project_code": project.get("code"),
+                "project_uuid": project.get("uuid"),
+                **(event or {}),
+            }
+        )
+        path = audit_log_path(project)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        project["audit_log_path"] = str(path)
+        return payload
+    except Exception:
+        return None
+
+
+def append_active_project_audit_event(event: dict) -> dict | None:
+    try:
+        index = load_index()
+        active_uuid = index.get("active_uuid")
+        if not active_uuid:
+            return None
+        project = load_project_by_uuid(active_uuid)
+        return append_project_audit_event(project, event)
+    except Exception:
+        return None
+
+
+def read_project_audit_events(project: dict, limit: int | None = None) -> list[dict]:
+    path = audit_log_path(project)
+    if not path.exists():
+        return []
+    events = []
+    with path.open("r", encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                events.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+    return events[-limit:] if limit else events
+
+
+def audit_event_text(event: dict) -> str:
+    for key in ("summary", "content", "message", "error", "details"):
+        value = event.get(key)
+        if not value:
+            continue
+        if isinstance(value, str):
+            return value
+        return compact_audit_value(value, limit=600)
+    return ""
+
+
+def is_user_correction(event: dict) -> bool:
+    text = audit_event_text(event).lower()
+    markers = [
+        "不是",
+        "不对",
+        "错",
+        "失败",
+        "为什么",
+        "太",
+        "应该",
+        "不要",
+        "not",
+        "wrong",
+        "failed",
+        "should",
+        "why",
+    ]
+    return event.get("event_type") in {"user_message", "user_feedback"} and any(
+        marker in text for marker in markers
+    )
+
+
+def collect_project_artifacts(project: dict) -> list[dict]:
+    artifacts = []
+    for step in project.get("steps") or []:
+        for artifact in step.get("artifacts") or []:
+            artifacts.append(
+                {
+                    "step_id": step.get("step_id"),
+                    "step_title": step.get("title"),
+                    **artifact,
+                }
+            )
+    for key in ("report_path", "audit_log_path", "retrospective_input_path"):
+        if project.get(key):
+            artifacts.append({"kind": key, "path": project[key]})
+    return artifacts
+
+
+def build_retrospective_lessons(project: dict, audit_events: list[dict]) -> list[dict]:
+    lessons = []
+    seen = set()
+    for step in project.get("steps") or []:
+        if step.get("status") in {"blocked", "cancelled"}:
+            key = ("step", step.get("step_id"))
+            if key in seen:
+                continue
+            seen.add(key)
+            lessons.append(
+                {
+                    "kind": "avoid",
+                    "lesson": step.get("summary")
+                    or step.get("title")
+                    or "A project step was blocked.",
+                    "avoid_when": step.get("details")
+                    or "Similar step is blocked or cancelled.",
+                    "evidence_event_ids": [step.get("step_id")],
+                    "trigger_keywords": trigger_keywords_from_text(
+                        step.get("title", ""),
+                        step.get("summary", ""),
+                        step.get("details", ""),
+                    )[:12],
+                    "confidence": 0.7,
+                }
+            )
+    for event in audit_events:
+        event_type = event.get("event_type")
+        if event_type in {"tool_failed"} or (
+            event_type in {"tool_completed", "tool_event"}
+            and str(event.get("status")) in {"failed", "blocked"}
+        ):
+            tool_name = event.get("tool_name") or "tool"
+            key = ("tool", tool_name, event.get("summary"))
+            if key in seen:
+                continue
+            seen.add(key)
+            lessons.append(
+                {
+                    "kind": "avoid",
+                    "lesson": f"Check prerequisites before using `{tool_name}`.",
+                    "avoid_when": audit_event_text(event)
+                    or f"{tool_name} failed or was blocked.",
+                    "evidence_event_ids": [event.get("event_id")],
+                    "trigger_keywords": trigger_keywords_from_text(
+                        tool_name, audit_event_text(event)
+                    )[:12],
+                    "confidence": 0.65,
+                }
+            )
+        elif is_user_correction(event):
+            text = audit_event_text(event)
+            key = ("correction", text[:120])
+            if key in seen:
+                continue
+            seen.add(key)
+            lessons.append(
+                {
+                    "kind": "user_correction",
+                    "lesson": compact_audit_value(text, limit=500),
+                    "avoid_when": "Similar user correction appears in a future project.",
+                    "evidence_event_ids": [event.get("event_id")],
+                    "trigger_keywords": trigger_keywords_from_text(text)[:12],
+                    "confidence": 0.75,
+                }
+            )
+    completed = [
+        step
+        for step in project.get("steps") or []
+        if step.get("status") == "completed" and step.get("summary")
+    ][-5:]
+    for step in completed:
+        key = ("success", step.get("step_id"))
+        if key in seen:
+            continue
+        seen.add(key)
+        lessons.append(
+            {
+                "kind": "positive",
+                "lesson": step.get("summary"),
+                "avoid_when": "",
+                "evidence_event_ids": [step.get("step_id")],
+                "trigger_keywords": trigger_keywords_from_text(
+                    step.get("title", ""), step.get("summary", "")
+                )[:12],
+                "confidence": 0.55,
+            }
+        )
+    return lessons[:20]
+
+
+def build_project_retrospective_bundle(project: dict) -> dict:
+    audit_events = read_project_audit_events(project)
+    steps = project.get("steps") or []
+    tool_events = project.get("tool_events") or []
+    failed_or_blocked = [
+        event
+        for event in audit_events
+        if event.get("event_type") in {"tool_failed", "assistant_error"}
+        or str(event.get("status")) in {"failed", "blocked"}
+    ]
+    user_corrections = [event for event in audit_events if is_user_correction(event)]
+    bundle = {
+        "schema_version": 1,
+        "project": {
+            "uuid": project.get("uuid"),
+            "code": project.get("code"),
+            "title": project.get("title"),
+            "goal": project.get("goal"),
+            "status": project.get("status"),
+            "created_at": project.get("created_at"),
+            "closed_at": project.get("closed_at"),
+            "workspace": project.get("workspace"),
+        },
+        "closure": project.get("closure") or {},
+        "counts": {
+            "steps": len(steps),
+            "tool_events": len(tool_events),
+            "audit_events": len(audit_events),
+            "step_status": status_counts(steps),
+        },
+        "failed_or_blocked_events": failed_or_blocked[-30:],
+        "user_corrections": user_corrections[-30:],
+        "important_artifacts": collect_project_artifacts(project)[-40:],
+        "recent_steps": steps[-20:],
+        "recent_tool_events": tool_events[-40:],
+        "lessons": build_retrospective_lessons(project, audit_events),
+        "audit_log_path": str(audit_log_path(project)),
+    }
+    project["retrospective_input_path"] = str(retrospective_input_path(project))
+    retrospective_input_path(project).write_text(
+        json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return bundle
 
 
 def tolerant_json_loads(text: str) -> dict:
@@ -492,6 +768,9 @@ def project_summary(project: dict, include_steps: bool = True) -> dict:
         "goal": project.get("goal"),
         "status": project.get("status"),
         "workspace": project.get("workspace"),
+        "audit_log_path": project.get("audit_log_path") or str(audit_log_path(project)),
+        "retrospective_input_path": project.get("retrospective_input_path")
+        or str(retrospective_input_path(project)),
         "created_at": project.get("created_at"),
         "updated_at": project.get("updated_at"),
         "closed_at": project.get("closed_at"),
@@ -507,6 +786,7 @@ def project_summary(project: dict, include_steps: bool = True) -> dict:
     }
     if include_steps:
         payload["steps"] = steps
+        payload["tool_events"] = project.get("tool_events") or []
     return payload
 
 
@@ -526,6 +806,9 @@ def project_progress_card(project: dict) -> dict:
         "goal": project.get("goal"),
         "status": project.get("status"),
         "workspace": project.get("workspace"),
+        "audit_log_path": project.get("audit_log_path") or str(audit_log_path(project)),
+        "retrospective_input_path": project.get("retrospective_input_path")
+        or str(retrospective_input_path(project)),
         "current_step": current,
         "step_counts": status_counts(steps),
         "recent_steps": steps[-8:],
@@ -541,101 +824,136 @@ def project_progress_card(project: dict) -> dict:
 
 def render_project_report(project: dict) -> str:
     close = project.get("closure") or {}
-    steps = project.get("steps") or []
-    counts = status_counts(steps)
+    bundle_path = retrospective_input_path(project)
+    if bundle_path.exists():
+        try:
+            bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            bundle = build_project_retrospective_bundle(project)
+    else:
+        bundle = build_project_retrospective_bundle(project)
+    counts = bundle.get("counts") or {}
+    lessons = bundle.get("lessons") or []
+    failed = bundle.get("failed_or_blocked_events") or []
+    corrections = bundle.get("user_corrections") or []
+    artifacts = bundle.get("important_artifacts") or []
+
     lines = [
-        f"# Project Report: {project.get('code')}",
-        "",
-        "## Summary",
-        "",
-        f"- Title: {project.get('title') or project.get('code')}",
-        f"- Status: {project.get('status')}",
-        f"- Goal achieved: {close.get('goal_achieved')}",
-        f"- Workspace: `{project.get('workspace')}`",
-        f"- Created: {project.get('created_at')}",
-        f"- Closed: {project.get('closed_at') or 'not closed'}",
-        "",
-        "## Goal",
-        "",
-        project.get("goal") or "",
+        f"# Project Retrospective: {project.get('code')}",
         "",
         "## Outcome",
         "",
-        close.get("outcome_summary") or "Project is still active.",
+        f"- Title: {project.get('title') or project.get('code')}",
+        f"- Goal achieved: {close.get('goal_achieved')}",
+        f"- Workspace: `{project.get('workspace')}`",
+        f"- Audit log: `{audit_log_path(project)}`",
+        f"- Retrospective input: `{retrospective_input_path(project)}`",
         "",
-        "## Progress",
+        close.get("outcome_summary")
+        or "Project is still active or no outcome summary was recorded.",
         "",
-        f"- Planned: {counts.get('planned', 0)}",
-        f"- In progress: {counts.get('in_progress', 0)}",
-        f"- Blocked: {counts.get('blocked', 0)}",
-        f"- Completed: {counts.get('completed', 0)}",
-        f"- Cancelled: {counts.get('cancelled', 0)}",
+        "## Evidence Summary",
         "",
-        "## Steps",
+        f"- Progress records: {counts.get('steps', 0)}",
+        f"- Tool events: {counts.get('tool_events', 0)}",
+        f"- Audit events: {counts.get('audit_events', 0)}",
+        f"- Failed/blocked audit events: {len(failed)}",
+        f"- User corrections/feedback signals: {len(corrections)}",
+        "",
+        "## What Worked",
         "",
     ]
-    if not steps:
-        lines.append("No steps were recorded.")
-        lines.append("")
-    for step in steps:
+    positive_lessons = [
+        lesson for lesson in lessons if lesson.get("kind") == "positive"
+    ]
+    if positive_lessons:
+        lines.extend(f"- {lesson.get('lesson')}" for lesson in positive_lessons[:8])
+    else:
+        completed = [
+            step
+            for step in project.get("steps", [])
+            if step.get("status") == "completed"
+        ][-5:]
         lines.extend(
-            [
-                f"### {step.get('step_id')} - {step.get('title')}",
-                "",
-                f"- Status: {step.get('status')}",
-                f"- Updated: {step.get('updated_at')}",
-                f"- Summary: {step.get('summary') or ''}",
-            ]
+            f"- {step.get('summary') or step.get('title')}"
+            for step in completed
+            if step.get("summary") or step.get("title")
         )
-        if step.get("details"):
-            lines.extend(["", step["details"]])
-        artifacts = step.get("artifacts") or []
-        if artifacts:
-            lines.extend(["", "Artifacts:"])
-            for artifact in artifacts:
-                desc = artifact.get("description") or artifact.get("kind") or "artifact"
-                lines.append(f"- `{artifact.get('path')}` - {desc}")
-        lines.append("")
-
-    goal_history = project.get("goal_history") or []
-    if goal_history:
-        lines.extend(["## Goal Change History", ""])
-        for item in goal_history:
-            lines.extend(
-                [
-                    f"- {item.get('changed_at')}: {item.get('reason')}",
-                    f"  - Previous: {item.get('old_goal')}",
-                    f"  - New: {item.get('new_goal')}",
-                ]
+    if not lines[-1].startswith("-"):
+        lines.append(
+            "- No successful reusable pattern was identified deterministically."
+        )
+    lines.extend(["", "## What Failed Or Blocked Progress", ""])
+    if failed:
+        for event in failed[:12]:
+            text = audit_event_text(event)
+            label = (
+                event.get("tool_name")
+                or event.get("event_type")
+                or event.get("event_id")
             )
-        lines.append("")
-
-    unmet = close.get("unmet_reasons") or []
-    if unmet:
-        lines.extend(["## Unmet Reasons", ""])
+            lines.append(f"- `{label}`: {compact_audit_value(text, 300)}")
+    else:
+        unmet = close.get("unmet_reasons") or []
         lines.extend(f"- {item}" for item in unmet)
-        lines.append("")
+    if not (failed or close.get("unmet_reasons")):
+        lines.append("- No explicit failed or blocked event was identified.")
+
+    lines.extend(["", "## User Reactions And Corrections", ""])
+    if corrections:
+        for event in corrections[:12]:
+            lines.append(f"- {compact_audit_value(audit_event_text(event), 320)}")
+    elif close.get("user_note") or close.get("message_to_project_manager"):
+        if close.get("user_note"):
+            lines.append(f"- Project note: {close.get('user_note')}")
+        if close.get("message_to_project_manager"):
+            lines.append(
+                f"- Message to ProjectMgr: {close.get('message_to_project_manager')}"
+            )
+    else:
+        lines.append("- No explicit user correction was identified.")
+
+    lines.extend(["", "## Artifacts Produced", ""])
+    if artifacts:
+        for artifact in artifacts[:16]:
+            path = artifact.get("path") or artifact.get("report_path") or ""
+            desc = (
+                artifact.get("description")
+                or artifact.get("kind")
+                or artifact.get("step_title")
+                or "artifact"
+            )
+            lines.append(f"- `{path}` - {desc}")
+    else:
+        lines.append("- No artifact paths were recorded.")
+
+    lines.extend(["", "## Reusable Lessons", ""])
+    reusable = [
+        lesson for lesson in lessons if lesson.get("kind") != "positive"
+    ] or lessons
+    if reusable:
+        for lesson in reusable[:12]:
+            lines.append(f"- {lesson.get('lesson')}")
+            if lesson.get("avoid_when"):
+                lines.append(f"  - Watch for: {lesson.get('avoid_when')}")
+    else:
+        lines.append("- No reusable lesson was extracted deterministically.")
 
     next_steps = close.get("next_steps") or []
     if next_steps:
-        lines.extend(["## Suggested Next Steps", ""])
+        lines.extend(["", "## Follow-up Recommendations", ""])
         lines.extend(f"- {item}" for item in next_steps)
-        lines.append("")
 
-    if close.get("user_note") or close.get("message_to_project_manager"):
-        lines.extend(["## User Closure Notes", ""])
-        if close.get("user_note"):
-            lines.extend(["### Project Note", "", close["user_note"], ""])
-        if close.get("message_to_project_manager"):
-            lines.extend(
-                [
-                    "### Message To ProjectMgr",
-                    "",
-                    close["message_to_project_manager"],
-                    "",
-                ]
-            )
-
+    lines.extend(
+        [
+            "",
+            "## Raw Records",
+            "",
+            f"- Full audit log: `{audit_log_path(project)}`",
+            f"- Retrospective bundle: `{retrospective_input_path(project)}`",
+            "- The raw project card steps and tool events remain in `project.json` and Project History UI.",
+        ]
+    )
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -692,6 +1010,8 @@ def create_project(params, **kwargs):
         "workspace": str(workspace),
         "record_path": str(workspace / "project.json"),
         "report_path": str(workspace / "project_report.md"),
+        "audit_log_path": str(workspace / "project_audit.jsonl"),
+        "retrospective_input_path": str(workspace / "project_retrospective_input.json"),
         "steps": [
             lifecycle_step(
                 step_id="project-created",
@@ -720,6 +1040,16 @@ def create_project(params, **kwargs):
         "closed_at": None,
     }
     save_project(project)
+    append_project_audit_event(
+        project,
+        {
+            "event_type": "project_created",
+            "summary": f"Project `{code}` was created.",
+            "goal": params["goal"],
+            "confirmation_summary": params.get("confirmation_summary") or "",
+        },
+    )
+    save_project(project)
     write_project_report(project)
 
     index.setdefault("code_to_uuid", {})[code] = project_uuid
@@ -730,6 +1060,8 @@ def create_project(params, **kwargs):
         "workspace": str(workspace),
         "record_path": project["record_path"],
         "report_path": project["report_path"],
+        "audit_log_path": project["audit_log_path"],
+        "retrospective_input_path": project["retrospective_input_path"],
         "created_at": now,
         "updated_at": now,
     }
@@ -983,6 +1315,7 @@ def record_project_tool_event(params, **kwargs):
         "consolidate_project_experiences",
         "recall_project_experience",
         "speak_to_project_manager",
+        "talk_to_project_manager",
         "use_project_experience",
         "rate_project_experience",
     }:
@@ -1057,6 +1390,19 @@ def close_project(params, **kwargs):
             or "",
         }
         project["closure"] = closure
+        append_project_audit_event(
+            project,
+            {
+                "event_type": "closure_request",
+                "summary": params["outcome_summary"],
+                "goal_achieved": bool(params["goal_achieved"]),
+                "unmet_reasons": params.get("unmet_reasons") or [],
+                "next_steps": params.get("next_steps") or [],
+                "user_note": params.get("user_note") or "",
+                "message_to_project_manager": params.get("message_to_project_manager")
+                or "",
+            },
+        )
         steps = project.setdefault("steps", [])
         if not any(step.get("step_id") == "project-closed" for step in steps):
             steps.append(
@@ -1074,6 +1420,8 @@ def close_project(params, **kwargs):
                     tool_refs=[{"tool": "ProjectMgr.close_project"}],
                 )
             )
+        save_project(project)
+        build_project_retrospective_bundle(project)
         save_project(project)
         report_path = write_project_report(project)
         archive_project_manager_message(project, closure)
@@ -1113,8 +1461,9 @@ def consolidate_project_experiences(params, **kwargs):
     del kwargs
     index = load_index()
     db = load_experience_db()
-    known_sources = {
-        exp.get("source_project_code") for exp in db.get("experiences", [])
+    known_keys = {
+        (exp.get("source_project_code"), exp.get("summary"))
+        for exp in db.get("experiences", [])
     }
     created = []
     min_closed = int(params.get("min_closed_projects") or 1)
@@ -1139,39 +1488,47 @@ def consolidate_project_experiences(params, **kwargs):
         except FileNotFoundError:
             continue
         code = project.get("code")
-        if code in known_sources:
-            continue
-        closure = project.get("closure") or {}
-        completed_steps = [
-            step
-            for step in project.get("steps", [])
-            if step.get("status") == "completed"
-        ]
-        evidence = [
-            step.get("summary") or step.get("title") or ""
-            for step in completed_steps[-5:]
-            if step.get("summary") or step.get("title")
-        ]
-        lesson = closure.get("outcome_summary") or "; ".join(evidence)
-        if not lesson:
-            continue
-        exp = {
-            "id": f"exp-{uuid.uuid4().hex[:10]}",
-            "title": f"{code}: reusable project lesson",
-            "summary": lesson,
-            "tags": list(
-                dict.fromkeys((params.get("tags") or []) + (project.get("tags") or []))
-            ),
-            "source_project_code": code,
-            "source_project_uuid": project_uuid,
-            "evidence": evidence,
-            "usage_count": 0,
-            "score": 0,
-            "created_at": utc_now(),
-            "updated_at": utc_now(),
-        }
-        db.setdefault("experiences", []).append(exp)
-        created.append(exp)
+        bundle = build_project_retrospective_bundle(project)
+        lessons = bundle.get("lessons") or []
+        if not lessons:
+            closure = project.get("closure") or {}
+            fallback = closure.get("outcome_summary") or ""
+            lessons = [
+                {"kind": "fallback", "lesson": fallback, "evidence_event_ids": []}
+            ]
+        for lesson_item in lessons[:8]:
+            lesson = (lesson_item.get("lesson") or "").strip()
+            if not lesson:
+                continue
+            key = (code, lesson)
+            if key in known_keys:
+                continue
+            known_keys.add(key)
+            exp = {
+                "id": f"exp-{uuid.uuid4().hex[:10]}",
+                "title": f"{code}: {lesson_item.get('kind') or 'project lesson'}",
+                "summary": lesson,
+                "lesson": lesson,
+                "avoid_when": lesson_item.get("avoid_when") or "",
+                "trigger_keywords": lesson_item.get("trigger_keywords") or [],
+                "tags": list(
+                    dict.fromkeys(
+                        (params.get("tags") or []) + (project.get("tags") or [])
+                    )
+                ),
+                "source_project_code": code,
+                "source_project_uuid": project_uuid,
+                "evidence_event_ids": lesson_item.get("evidence_event_ids") or [],
+                "evidence": lesson_item.get("evidence_event_ids") or [],
+                "confidence": lesson_item.get("confidence", 0.6),
+                "kind": lesson_item.get("kind") or "lesson",
+                "usage_count": 0,
+                "score": 0,
+                "created_at": utc_now(),
+                "updated_at": utc_now(),
+            }
+            db.setdefault("experiences", []).append(exp)
+            created.append(exp)
     db["xp"] = int(db.get("xp") or 0) + len(created) * 5
     save_experience_db(db)
     return json.dumps(

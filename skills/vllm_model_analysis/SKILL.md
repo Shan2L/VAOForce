@@ -1,6 +1,6 @@
 ---
 name: vllm-model-analysis
-description: Analyze a running vLLM model using VAOForce profiling workflows, torch profiler traces, and TraceLens analysis.md. Use when the user asks to profile, diagnose, analyze, or optimize vLLM model performance.
+description: Analyze vLLM model and operator performance using VAOForce profiling workflows, torch profiler traces, TraceLens analysis.md, rocprofv3 PMC counters, and ATT/thread trace. Use when the user asks to profile, diagnose, analyze, or optimize vLLM model performance, operator replay fixtures, kernel candidates, HIP/Triton kernels, rocprofv3 counters, PMC, or ATT.
 ---
 
 # vLLM Model Analysis
@@ -94,6 +94,7 @@ If the user has not provided exact config objects, call the available example
 config tools first:
 
 - `get_bench_serve_example_config`
+- `get_torch_profile_bench_serve_example_config`
 - `get_torch_profiler_example_config`
 
 Tell the user that numeric config values should be JSON numbers, not strings.
@@ -266,12 +267,30 @@ analysis_mode: inference
 execution_mode: eager
 ```
 
+TraceLens 2026 `TraceLens_generate_perf_report_pytorch_inference --include_overlap_info` can fail on eager inference traces with `UnboundLocalError: df_ops_bwd_raw` when a category has no backward ops. If that happens, rerun the perf report without `--include_overlap_info`; orchestrator Step 4.5 still computes multi-kernel/NCCL/memcpy data from the base perf report and raw trace.
+
 For graph replay + capture workflows, provide the capture folder as well.
 In that mode, `trace_path` must point to the graph replay trace and
 `capture_folder` must point to an existing graph capture directory.
+The TraceLens inference CLI writes `execution_details.json` into the capture
+folder while classifying graph captures. If the original capture folder is
+read-only/root-owned, copy its contents into a writable directory under the
+analysis output directory and pass that copied folder as `--capture_folder`;
+state this explicitly so Docker/bind-mount semantics are clear.
 If the trace contains `hipGraphLaunch`/`cudaGraphLaunch` and no capture folder is
 known, ask the user for the graph capture folder before analysis. Only continue
 without it if the user explicitly accepts an incomplete eager-style analysis.
+
+For custom/non-bundled platforms such as R9700, TraceLens agentic preparation may
+only accept platforms discoverable through `TL_EXTENSION` even when the perf
+report CLI accepts an explicit `--gpu_arch_json_path`. If needed, create a small
+local extension package under the output directory with
+`Agent/Analysis/utils/arch/<platform>.json`, set `PYTHONPATH=<output_dir>` and
+`TL_EXTENSION=<package_name>`, then run `orchestrator_prepare.py --platform
+<platform>`. If VAOForce hardware benchmark output uses a standalone schema
+(`peak_tflops`, `hbm_bandwidth_gbps`) and TraceLens expects `name`,
+`mem_bw_gbps`, `memory_gb`, and `max_achievable_tflops`, derive a
+TraceLens-compatible JSON beside the output and clearly note the conversion.
 
 The user-facing artifact is:
 
@@ -296,7 +315,171 @@ For Navi/Radeon-friendly TraceLens post-processing that does not depend on
 Event Replay is not exposed as a first-class tool until the selected operation
 and replay metadata are stable enough to generate a safe isolated repro.
 
-## 9. Report Format
+## 9. Operator Replay and Kernel Candidate Profiling
+
+When the task moves from whole-model vLLM profiling to operator replay or kernel
+candidate optimization, do not stop at end-to-end latency, torch profiler
+`key_averages()`, or Chrome trace kernel duration. Those are ranking signals, not
+optimization evidence.
+
+Hard rule: before proposing the next HIP/Triton kernel optimization, collect or
+request rocprofv3 PMC counters for the replay fixture. Use ATT/thread trace when
+the counters show issue wait, LDS stalls, memory stalls, occupancy anomalies, or
+when source-level instruction behavior is needed.
+
+Hard rule: before starting operator tuning, explicitly choose the input strategy:
+
+- `application-captured`: capture real tensors/shapes from the target application
+  or vLLM runtime. Optimize for the observed production/user workload, preserve
+  the captured distributions, and validate against those real cases first.
+- `synthetic-generalization`: generate inputs and shape matrices intentionally so
+  the operator works across a broader set of deployments. Optimize for coverage
+  and robustness, not only the current user's trace.
+
+Do not begin kernel edits until the user or project goal has confirmed which mode
+is intended. If the mode is unclear, ask before profiling or changing code.
+
+Hard rule for HIP candidates: prefer ISA-informed optimization. When optimizing
+a HIP/C++ candidate, do not stop at source-level changes such as block size,
+vector width, or loop unrolling. Use `rocProf` evidence to identify the likely
+instruction-level bottleneck, then query `isaEncyclopedia` before choosing the
+next edit. Useful lookups include instructions or tokens observed in ATT/PC
+sampling output, such as `global_load*`, `global_store*`, `buffer_load*`,
+`buffer_store*`, `ds_read*`, `ds_write*`, `v_fma*`, `v_pk*`, `s_waitcnt`,
+`v_cmp*`, `v_cndmask*`, and `s_barrier`. Cite the relevant ISA snippet or
+category in the candidate hypothesis when it affects the implementation.
+
+Operator-level flow:
+
+1. Confirm the input strategy: `application-captured` or
+   `synthetic-generalization`. Record why that mode was chosen.
+2. Identify the exact replay fixture, target callable, and candidate entry point.
+   Keep baseline and candidate runs separate.
+3. For `application-captured`, preserve the real captured tensor values, shapes,
+   strides, dtypes, masks, and metadata when possible. Keep a small representative
+   replay set from the real workload and do not replace it with synthetic cases
+   unless the user explicitly wants broader generalization.
+4. For `synthetic-generalization`, do not optimize only for one fixed shape.
+   Expand replay/input sampling before judging a candidate general-purpose:
+   maintain a shape matrix of around 100 cases when feasible, covering common
+   vLLM decode/prefill token counts, small/medium/large hidden or intermediate
+   sizes, aligned and non-aligned tail shapes, and dtype variants relevant to the
+   op and hardware. Include fp32, fp16, bf16, and fp8 when the op/reference/kernel
+   actually supports fp8; keep unsupported fp8 cases disabled or marked as
+   metadata rather than pretending they were validated. Partition cases into
+   smoke, correctness, benchmark, and stress subsets so every candidate is
+   validated broadly while profiling stays focused on representative hot cases.
+5. Warm up first so extension build, Triton compile, imports, and first-use
+   allocations are outside the profiled window.
+6. Use rocprofv3 `--kernel-trace` to confirm the real kernel names and dispatch
+   counts. Filter subsequent runs with `--kernel-include-regex` and, when
+   needed, `--kernel-iteration-range`.
+7. Sanity-check PMC availability before interpreting bottlenecks. Run at least
+   one known GPU-heavy control workload, such as a large torch GEMM, with the
+   same container, GPU visibility, and rocprofv3 command style. If a counter is
+   zero for both the replay kernel and the control workload while
+   `SQ_WAVES`, `SQ_BUSY_CYCLES`, `GRBM_COUNT`, or `GRBM_GUI_ACTIVE` are nonzero,
+   treat that counter as unavailable or unsupported in the current
+   rocprofv3/GPU stack. Do not interpret that zero as "no VALU work" or "no
+   memory traffic."
+8. Collect PMC counters in small compatible groups, not one oversized `--pmc`
+   list. Prefer single-counter probes first on new GPUs or ROCm versions. At
+   minimum attempt:
+   - compute/occupancy: `VALUBusy`, `VALUInsts`, `Wavefronts`, `SQ_WAVES`,
+     `SQ_WAVE_CYCLES`, `SQ_BUSY_CYCLES`, `GRBM_GUI_ACTIVE`
+   - memory/cache: `MemUnitBusy`, `TA_BUSY_max`, `TA_BUFFER_LOAD_WAVEFRONTS`,
+     `TA_BUFFER_STORE_WAVEFRONTS`, `TCP_REQ`, `TCP_REQ_MISS`
+   - wait/LDS/write stalls: `SQ_WAIT_ANY`, `SQ_WAIT_INST_ANY`,
+     `LDSBankConflict`, `SQC_LDS_BANK_CONFLICT`, `SQC_LDS_IDX_ACTIVE`,
+     `WriteUnitStalled`, `SQ_INST_CYCLES_VMEM`
+9. On gfx1201/RDNA4-class systems, derived counters and some instruction or
+   memory raw counters may appear in `rocprofv3 -L` but still report structural
+   zeros. Validate with the control workload above. If only occupancy/activity
+   counters such as `SQ_WAVES`, `SQ_BUSY_CYCLES`, `GRBM_COUNT`, and
+   `GRBM_GUI_ACTIVE` are usable, record that limitation and move to ATT or PC
+   sampling for instruction-level evidence.
+10. Compare baseline and candidate using the same fixture, GPU, env vars,
+   warmup/repeat policy, and kernel filters. Do not compare a whole-model trace
+   against a replay candidate.
+11. If PMC suggests stalls or ambiguous bottlenecks, or if key PMC counters are
+   unavailable/structurally zero on the current stack, capture ATT for one or a few
+   selected dispatches. Use one kernel regex, one iteration range, and record the
+   shader engine mask and target CU. If ATT stats are empty, retry another target
+   CU or widen the shader engine mask.
+   Suggestion: ATT is most useful after kernel trace and PMC have narrowed the
+   problem but not explained it. Prefer ATT when `SQ_WAIT_*`,
+   `SQ_WAIT_INST_ANY`, LDS bank conflict, write stall, or VMEM wait counters are
+   high; when important PMC counters are structurally zero or unavailable; when
+   HIP source edits do not change performance as expected; when vector loads,
+   packed math, `s_waitcnt`, barriers, or LDS/global memory ordering are
+   suspected; or when you need strong evidence before promoting a candidate.
+   Avoid ATT for whole-model traces, unstable replay fixtures, failing
+   correctness, unknown dispatch ranges, or cases where PMC/TraceLens already
+   gives a sufficient bottleneck classification.
+12. Use `isaEncyclopedia` before the next HIP edit when ATT/PC sampling exposes
+   instruction names or when PMC points to memory, wait, LDS, or VALU pressure:
+   - Call `build_isa_database` only if the ISA DB is missing or stale.
+   - Call `lookup_amd_isa_instruction` for specific instructions seen in
+     ATT/PC output.
+   - Call `search_amd_isa` for broader topics such as wait counters, global
+     memory operations, LDS, vector packed math, or barriers.
+   - Prefer RDNA4 (`arch: rdna4`) on gfx1201-class systems; otherwise use
+     `arch: auto`.
+13. Base kernel changes on the measured bottleneck and ISA evidence:
+   - high `VALUBusy` with low wait: reduce math, use MFMA/vectorization, or
+     remove redundant work
+   - high `MemUnitBusy`/TCP miss/write stall: improve coalescing, reuse, layout,
+     vector loads/stores, or reduce traffic
+   - high LDS bank conflict or LDS wait: change LDS layout, padding, or reduction
+     strategy
+   - high `SQ_WAIT_*` or low occupancy: inspect synchronization, barriers,
+     register pressure, wave/block shape, and launch geometry
+14. If one kernel cannot cover all important input regions well, split the
+    operator into multiple specialized kernels and add a small dispatch branch in
+    the operator wrapper. Common split dimensions include:
+    - batch/token count: small batch or decode shapes may prefer low-overhead,
+      occupancy-friendly kernels, while large batch/prefill shapes may prefer
+      higher parallelism or different tiling.
+    - hidden/intermediate size: small hidden sizes may benefit from simpler
+      reductions and fewer resources; large hidden sizes may need vectorized
+      loads, multi-block reductions, or different block sizes.
+    - dtype/layout: fp32, fp16, bf16, fp8, quantized layouts, contiguous tensors,
+      and strided tensors may require separate kernels or code paths.
+    - alignment/tail cases: aligned vectorized paths and generic tail-safe paths
+      can be separate when one implementation would penalize the common case.
+    Choose dispatch thresholds from measured correctness/benchmark/PMC evidence,
+    not guesses. Validate each branch independently, then validate the wrapper
+    dispatch around boundary cases such as `hidden == threshold`,
+    `hidden == threshold +/- 1`, dtype transitions, empty/small batches, and
+    non-contiguous inputs. Keep a correct generic fallback unless the supported
+    input contract explicitly excludes those cases.
+15. When recording a HIP candidate with `record_kernel_candidate`, include:
+    - the measured bottleneck
+    - the ISA lookup/search terms used
+    - the ISA-backed hypothesis, for example "reduce scalar wait before vector
+      global loads" or "replace scalarized loads with coalesced vector loads"
+    - why the code edit should affect the observed counters/ATT instructions
+    - if multi-kernel dispatch is used, the branch predicates, thresholds,
+      covered dtypes/shapes, fallback behavior, and evidence supporting each
+      specialized path
+
+Operator profiling artifacts should include:
+
+- rocprofv3 command lines and container/workdir mapping
+- raw CSV/JSON counter outputs
+- kernel filters and selected dispatch ranges
+- a short bottleneck classification with evidence from counters
+- ATT output paths (`stats_*.csv`, `ui_output_agent_*_dispatch_*`, `*.att`) when
+  captured
+- ISA lookup/search outputs when they informed the candidate
+- the next kernel edit justified by the counter/ATT/ISA evidence
+
+If rocprofv3 is only available inside the target ROCm container, run profiling
+inside that container and write outputs under the mounted replay workspace so the
+host can read them. Do not install ROCm profiling tools into the host Python
+environment just to profile a container workload.
+
+## 10. Report Format
 
 When reporting results to the user, use this structure:
 
@@ -329,5 +512,8 @@ When reporting results to the user, use this structure:
   collection consequences.
 - Do not silently rely on a generic hardware platform. Prefer `gpu_arch_json_path`
   or generate one with `run_tracelens_hardware_benchmark`.
+- Do not optimize operator replay candidates from latency alone. Collect
+  rocprofv3 PMC counters first, and use ATT when counters are insufficient to
+  explain the bottleneck.
 - Prefer status polling and log inspection over synchronous waiting.
 - If a workflow fails, read the status file and relevant logs before proposing a fix.

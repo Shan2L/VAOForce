@@ -1,6 +1,0 @@
-# Keep this directory for Hermes external skills, but do not commit local/user
-# skills by default.
-*
-!.gitignore
-!vllm_model_analysis/
-!vllm_model_analysis/SKILL.md

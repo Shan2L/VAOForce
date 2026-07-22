@@ -10,7 +10,10 @@ processes = []
 log_files = []
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VAOFORCE_LOG_DIR = f"{os.getenv('VAOFORCE_HOME')}/logs"
+VAOFORCE_HOME = os.getenv("VAOFORCE_HOME") or os.path.join(
+    os.path.expanduser("~"), ".vaoforce"
+)
+VAOFORCE_LOG_DIR = os.path.join(VAOFORCE_HOME, "logs")
 
 datetime_str = datetime.now().strftime("%Y%m%d_%H%M%S")
 CUR_LOG_DIR = os.path.join(VAOFORCE_LOG_DIR, f"vaoforce_{datetime_str}")
@@ -172,7 +175,12 @@ def main():
 
         # 2. start hermes process
         vaoforce_log("Starting hermes process...")
-        hermes_env = {"HERMES_ENABLE_PROJECT_PLUGINS": "true"}
+        hermes_env = {
+            "HERMES_ENABLE_PROJECT_PLUGINS": os.getenv(
+                "HERMES_ENABLE_PROJECT_PLUGINS",
+                "true",
+            )
+        }
         hermes_proc = start_process(
             ["hermes", "gateway"], HERMES_LOG_FILE, env_overrides=hermes_env
         )

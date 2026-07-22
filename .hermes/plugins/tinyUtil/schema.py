@@ -56,6 +56,80 @@ INSTALL_VLLM_FROM_SOURCE_IN_CONTAINER_SCHEMA = {
 }
 
 
+PATCH_TRACELENS_VLLM_IN_CONTAINER_SCHEMA = {
+    "name": "patch_tracelens_vllm_in_container",
+    "description": (
+        "Apply TraceLens vLLM profiling patch inside an existing container. The patch adds "
+        "capture_torch_profiler_dir and detailed_trace_annotation profiler config support "
+        "needed for graph replay + capture analysis. Requires user confirmation because it "
+        "modifies the vLLM source/package in the container."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "container_name": {
+                "type": "string",
+                "description": "Existing Docker container name.",
+            },
+            "source_dir": {
+                "type": "string",
+                "description": "Container vLLM source/repo path. Defaults to /app/vllm, falling back to imported vLLM package parent.",
+                "default": "/app/vllm",
+            },
+            "python_executable": {"type": "string", "default": "python3"},
+            "patch_version": {
+                "type": "string",
+                "description": "Optional vLLM patch version like v0.20.0. Required for dev builds whose vLLM.__version__ is not a released v0.14.0-v0.24.0 version.",
+            },
+            "allow_dev_version_guess": {
+                "type": "boolean",
+                "default": False,
+                "description": "If true, allow best-effort patch version guessing for dev builds. Default false returns detected repo/version and asks for explicit patch_version.",
+            },
+            "patch_url": {
+                "type": "string",
+                "description": "Optional explicit TraceLens patch URL.",
+            },
+            "reinstall": {
+                "type": "boolean",
+                "default": False,
+                "description": "If true, run python setup.py develop after patching. Leave false for editable installs or direct package patching.",
+            },
+            "confirmed": {
+                "type": "boolean",
+                "description": "Must be true after the user confirms this will modify vLLM files in the container.",
+            },
+            "confirmation_summary": {"type": "string"},
+        },
+        "required": ["container_name", "confirmed", "confirmation_summary"],
+    },
+}
+
+
+CHECK_TRACELENS_VLLM_PATCH_SCHEMA = {
+    "name": "check_tracelens_vllm_patch",
+    "description": (
+        "Check whether the active vLLM source/package in a container already contains "
+        "TraceLens graph-capture profiling support. This replaces ad-hoc grep -R scans."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "container_name": {
+                "type": "string",
+                "description": "Existing Docker container name.",
+            },
+            "source_dir": {
+                "type": "string",
+                "description": "Optional container vLLM source/repo path. If omitted or invalid, infer from imported vLLM.",
+            },
+            "python_executable": {"type": "string", "default": "python3"},
+        },
+        "required": ["container_name"],
+    },
+}
+
+
 POLL_VLLM_SOURCE_INSTALL_SCHEMA = {
     "name": "poll_vllm_source_install",
     "description": "Poll a vLLM source installation workflow started in a container.",

@@ -12,15 +12,21 @@ from .schema import (
     ANALYZE_VLLM_CUSTOM_OP_SCHEMA,
     ANALYZE_VLLM_KERNEL_IMPLEMENTATION_SCHEMA,
     BUILD_VLLM_OPERATOR_INDEX_SCHEMA,
+    CAPTURE_VLLM_OP_REPLAY_FIXTURE_SCHEMA,
     CAPTURE_VLLM_OP_SIGNATURE_SCHEMA,
+    POLL_VLLM_OP_REPLAY_FIXTURE_CAPTURE_SCHEMA,
     POLL_VLLM_OP_SIGNATURE_CAPTURE_SCHEMA,
+    RESOLVE_TRACELENS_HOTSPOT_TO_VLLM_OP_SCHEMA,
 )
 from .tool import (
     analyze_vllm_custom_op,
     analyze_vllm_kernel_implementation,
     build_vllm_operator_index,
+    capture_vllm_op_replay_fixture,
     capture_vllm_op_signature,
+    poll_vllm_op_replay_fixture_capture,
     poll_vllm_op_signature_capture,
+    resolve_tracelens_hotspot_to_vllm_op,
 )
 
 
@@ -56,6 +62,16 @@ def register(ctx):
     )
 
     ctx.register_tool(
+        name="resolve_tracelens_hotspot_to_vllm_op",
+        toolset="codeScope",
+        schema=RESOLVE_TRACELENS_HOTSPOT_TO_VLLM_OP_SCHEMA,
+        handler=resolve_tracelens_hotspot_to_vllm_op,
+        description=(
+            "Resolve a TraceLens hotspot to likely vLLM wrapper/source implementation evidence."
+        ),
+    )
+
+    ctx.register_tool(
         name="capture_vllm_op_signature",
         toolset="codeScope",
         schema=CAPTURE_VLLM_OP_SIGNATURE_SCHEMA,
@@ -66,9 +82,27 @@ def register(ctx):
     )
 
     ctx.register_tool(
+        name="capture_vllm_op_replay_fixture",
+        toolset="codeScope",
+        schema=CAPTURE_VLLM_OP_REPLAY_FIXTURE_SCHEMA,
+        handler=capture_vllm_op_replay_fixture,
+        description=(
+            "Capture args/kwargs/expected tensors for a target vLLM custom op as inputs.pt."
+        ),
+    )
+
+    ctx.register_tool(
         name="poll_vllm_op_signature_capture",
         toolset="codeScope",
         schema=POLL_VLLM_OP_SIGNATURE_CAPTURE_SCHEMA,
         handler=poll_vllm_op_signature_capture,
         description="Poll vLLM op signature capture status and samples.",
+    )
+
+    ctx.register_tool(
+        name="poll_vllm_op_replay_fixture_capture",
+        toolset="codeScope",
+        schema=POLL_VLLM_OP_REPLAY_FIXTURE_CAPTURE_SCHEMA,
+        handler=poll_vllm_op_replay_fixture_capture,
+        description="Poll vLLM op replay fixture capture status.",
     )

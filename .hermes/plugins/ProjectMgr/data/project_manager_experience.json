@@ -1,15 +1,1643 @@
 {
   "version": 1,
-  "xp": 0,
-  "experiences": [],
-  "avoid_records": [],
-  "usage_history": [],
+  "xp": 205,
+  "experiences": [
+    {
+      "id": "exp-ee221a13d5",
+      "title": "白鲨: reusable project lesson",
+      "summary": "项目已结束。已完成容器创建、vLLM v0.20.2 源码安装、ROCm/AMD SMI 平台检测修复，并成功完成一次 Qwen3-0.6B torch profiling workflow，生成 profiling 报告；但项目最终目标未完全达成，因为 TraceLens hardware benchmark 和最终 trace 分析报告未完成。后续尝试重装 vLLM v0.25.0 时发现当前容器 PyTorch 2.10.0 与 vLLM >= v0.20.0 需要 PyTorch >= 2.11 的要求不兼容，ROCm 编译出现 torch stable ABI 错误；随后用户确认删除容器，项目停止。",
+      "tags": [
+        "vllm",
+        "qwen3",
+        "trace",
+        "profiling",
+        "tracelens"
+      ],
+      "source_project_code": "白鲨",
+      "source_project_uuid": "f1e5ff95-7362-47ef-8301-68c05ca84028",
+      "evidence": [
+        "vLLM v0.20.2 源码安装完成并验证 import 成功。",
+        "安装 AMD SMI Python binding 后，vLLM 已能正常解析启动参数。",
+        "poll_torch_profiling_job workflow completed.",
+        "已删除容器 VAOFORCE_baisha_vllm_qwen3_06b；项目工作区挂载文件保留。",
+        "项目已结束。已完成容器创建、vLLM v0.20.2 源码安装、ROCm/AMD SMI 平台检测修复，并成功完成一次 Qwen3-0.6B torch profiling workflow，生成 profiling 报告；但项目最终目标未完全达成，因为 TraceLens hardware benchmark 和最终 trace 分析报告未完成。后续尝试重装 vLLM v0.25.0 时发现当前容器 PyTorch 2.10.0 与 vLLM >= v0.20.0 需要 PyTorch >= 2.11 的要求不兼容，ROCm 编译出现 torch stable ABI 错误；随后用户确认删除容器，项目停止。"
+      ],
+      "usage_count": 10,
+      "score": 0,
+      "created_at": "2026-07-21T01:23:48+00:00",
+      "updated_at": "2026-07-22T02:25:35+00:00"
+    },
+    {
+      "id": "exp-c4ccf6b177",
+      "title": "光晕: reusable project lesson",
+      "summary": "用户决定结束项目。项目过程中已完成 Docker 镜像拉取、容器创建/删除尝试，并验证 rocm/pytorch ROCm 7.14 PyTorch 2.11/2.12 镜像采用 Python-managed ROCm SDK，没有传统 /opt/rocm，导致 vLLM v0.25.1 源码编译在 CMake 阶段报 “Can't find CUDA or HIP installation”。该经验已记录到 ProjectMgr 经验库。后续未继续基于 mkmhub vLLM0.16/PyTorch2.9.1/ROCm7.2 镜像创建容器，用户选择结束项目。",
+      "tags": [
+        "trace",
+        "qwen3",
+        "qwen3-0.6",
+        "tracelens",
+        "profiling"
+      ],
+      "source_project_code": "光晕",
+      "source_project_uuid": "94fd7717-b08d-4c1d-b634-c135495f3fcf",
+      "evidence": [
+        "Project `光晕` was created.",
+        "Docker image pull completed for rocm/pytorch:rocm7.14_ubuntu24.04_py3.12_pytorch_release_2.11.0.",
+        "poll_docker_image_pull workflow completed.",
+        "用户决定结束项目。项目过程中已完成 Docker 镜像拉取、容器创建/删除尝试，并验证 rocm/pytorch ROCm 7.14 PyTorch 2.11/2.12 镜像采用 Python-managed ROCm SDK，没有传统 /opt/rocm，导致 vLLM v0.25.1 源码编译在 CMake 阶段报 “Can't find CUDA or HIP installation”。该经验已记录到 ProjectMgr 经验库。后续未继续基于 mkmhub vLLM0.16/PyTorch2.9.1/ROCm7.2 镜像创建容器，用户选择结束项目。"
+      ],
+      "usage_count": 2,
+      "score": 0,
+      "created_at": "2026-07-21T01:23:48+00:00",
+      "updated_at": "2026-07-22T01:45:32+00:00"
+    },
+    {
+      "id": "exp-cff2f04c2c",
+      "title": "亮剑: positive",
+      "summary": "已停止 Qwen3-0.6B torch profiling 后残留的 vLLM serve 进程。",
+      "lesson": "已停止 Qwen3-0.6B torch profiling 后残留的 vLLM serve 进程。",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "停止",
+        "torch",
+        "profiling",
+        "后的",
+        "vllm",
+        "serve",
+        "已停止",
+        "qwen3-0.6b",
+        "后残留的",
+        "进程"
+      ],
+      "tags": [],
+      "source_project_code": "亮剑",
+      "source_project_uuid": "f2c155e7-e9a4-4536-8777-c82296e83cff",
+      "evidence_event_ids": [
+        "stop-torch-prof-serve-vllmbench-ba980f7c38d1"
+      ],
+      "evidence": [
+        "stop-torch-prof-serve-vllmbench-ba980f7c38d1"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-c63a61622c",
+      "title": "亮剑: positive",
+      "summary": "已对 workflow vllmbench-ba980f7c38d1 的 rank0/rank1 torch profiler trace 做本地结构化分析，提取 benchmark、trace span、kernel/collective/attention/GEMM/sampling 等主要开销。",
+      "lesson": "已对 workflow vllmbench-ba980f7c38d1 的 rank0/rank1 torch profiler trace 做本地结构化分析，提取 benchmark、trace span、kernel/collective/attention/GEMM/sampling 等主要开销。",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "qwen3-0.6b",
+        "torch",
+        "trace",
+        "初步详细分析",
+        "已对",
+        "workflow",
+        "vllmbench-ba980f7c38d1",
+        "rank0/rank1",
+        "profiler",
+        "做本地结构化分析",
+        "提取",
+        "benchmark"
+      ],
+      "tags": [],
+      "source_project_code": "亮剑",
+      "source_project_uuid": "f2c155e7-e9a4-4536-8777-c82296e83cff",
+      "evidence_event_ids": [
+        "trace-analysis-vllmbench-ba980f7c38d1"
+      ],
+      "evidence": [
+        "trace-analysis-vllmbench-ba980f7c38d1"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-9eb8b852d8",
+      "title": "亮剑: positive",
+      "summary": "已重新生成 Qwen3-0.6B torch trace 算子分析报告，并保存 Markdown 与 JSON 产物。",
+      "lesson": "已重新生成 Qwen3-0.6B torch trace 算子分析报告，并保存 Markdown 与 JSON 产物。",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "生成",
+        "qwen3-0.6b",
+        "算子分析报告",
+        "已重新生成",
+        "torch",
+        "trace",
+        "并保存",
+        "markdown",
+        "json",
+        "产物"
+      ],
+      "tags": [],
+      "source_project_code": "亮剑",
+      "source_project_uuid": "f2c155e7-e9a4-4536-8777-c82296e83cff",
+      "evidence_event_ids": [
+        "operator-analysis-vllmbench-ba980f7c38d1"
+      ],
+      "evidence": [
+        "operator-analysis-vllmbench-ba980f7c38d1"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-0235b2017e",
+      "title": "亮剑: positive",
+      "summary": "已重新生成 vllmbench-ba980f7c38d1 的详细 trace 算子分析报告和算子汇总 CSV。",
+      "lesson": "已重新生成 vllmbench-ba980f7c38d1 的详细 trace 算子分析报告和算子汇总 CSV。",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "重新生成详细",
+        "trace",
+        "算子分析报告",
+        "已重新生成",
+        "vllmbench-ba980f7c38d1",
+        "的详细",
+        "算子分析报告和算子汇总",
+        "csv"
+      ],
+      "tags": [],
+      "source_project_code": "亮剑",
+      "source_project_uuid": "f2c155e7-e9a4-4536-8777-c82296e83cff",
+      "evidence_event_ids": [
+        "detailed-trace-report-vllmbench-ba980f7c38d1"
+      ],
+      "evidence": [
+        "detailed-trace-report-vllmbench-ba980f7c38d1"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-0d213b3fa6",
+      "title": "亮剑: positive",
+      "summary": "项目已按用户要求结束。已完成 ROCm/vLLM 容器创建、vLLM operator/kernel 索引、Qwen3-0.6B benchmark、torch profiling、trace/operator 详细分析报告，并清理 profiling 后残留的 vLLM serve。未完成最终基于 TraceLens hardware benchmark 的 roofline/analysis.md；原因是容器 vaoforce-vllm-liangjian-1 使用 Python 3.14，安装 TraceLens 失败：TraceLens 固定依赖 xprof==2.20.1，但当前 Python 3.14 环境下 pip 找不到可用的 xprof==2.20.1，因此 TraceLens 与 TraceLens microbench 仍缺失，run_tracelens_hardware_benchmark 无法安全执行。",
+      "lesson": "项目已按用户要求结束。已完成 ROCm/vLLM 容器创建、vLLM operator/kernel 索引、Qwen3-0.6B benchmark、torch profiling、trace/operator 详细分析报告，并清理 profiling 后残留的 vLLM serve。未完成最终基于 TraceLens hardware benchmark 的 roofline/analysis.md；原因是容器 vaoforce-vllm-liangjian-1 使用 Python 3.14，安装 TraceLens 失败：TraceLens 固定依赖 xprof==2.20.1，但当前 Python 3.14 环境下 pip 找不到可用的 xprof==2.20.1，因此 TraceLens 与 TraceLens microbench 仍缺失，run_tracelens_hardware_benchmark 无法安全执行。",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "closed",
+        "项目已按用户要求结束",
+        "已完成",
+        "rocm/vllm",
+        "容器创建",
+        "vllm",
+        "operator/kernel",
+        "索引",
+        "qwen3-0.6b",
+        "benchmark",
+        "torch",
+        "profiling"
+      ],
+      "tags": [],
+      "source_project_code": "亮剑",
+      "source_project_uuid": "f2c155e7-e9a4-4536-8777-c82296e83cff",
+      "evidence_event_ids": [
+        "project-closed"
+      ],
+      "evidence": [
+        "project-closed"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 1,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-22T02:25:35+00:00"
+    },
+    {
+      "id": "exp-de37704e49",
+      "title": "白鲨: avoid",
+      "summary": "容器创建失败：Docker 不允许容器名包含中文字符。",
+      "lesson": "容器创建失败：Docker 不允许容器名包含中文字符。",
+      "avoid_when": "尝试创建容器 VAOFORCE_白鲨_vllm_qwen3_06b 时 Docker 返回 Invalid container name。需要改用只包含英文字母、数字、下划线、点或短横线的名称后重试。",
+      "trigger_keywords": [
+        "docker",
+        "container",
+        "creation",
+        "failed",
+        "due",
+        "invalid",
+        "name",
+        "容器创建失败",
+        "不允许容器名包含中文字符",
+        "尝试创建容器",
+        "vaoforce",
+        "白鲨"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3",
+        "trace",
+        "profiling",
+        "tracelens"
+      ],
+      "source_project_code": "白鲨",
+      "source_project_uuid": "f1e5ff95-7362-47ef-8301-68c05ca84028",
+      "evidence_event_ids": [
+        "step-002"
+      ],
+      "evidence": [
+        "step-002"
+      ],
+      "confidence": 0.7,
+      "kind": "avoid",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-7400e5d113",
+      "title": "白鲨: avoid",
+      "summary": "VAOForce install_vllm_from_source_in_container 工具失败；已转入手动 fallback。",
+      "lesson": "VAOForce install_vllm_from_source_in_container 工具失败；已转入手动 fallback。",
+      "avoid_when": "install_vllm_from_source_in_container 返回 NameError: name 'uuid' is not defined。由于用户已确认在容器 VAOFORCE_baisha_vllm_qwen3_06b 中安装 vLLM v0.20.2，使用 docker exec 以相同源码目录和日志路径执行 fallback 安装。\n\n状态修正：该自动工具路径已失败，不应继续显示 running；手动 fallback 的成功结果记录在 step-005。",
+      "trigger_keywords": [
+        "vllm",
+        "source",
+        "install",
+        "tool",
+        "failed",
+        "using",
+        "manual",
+        "fallback",
+        "vaoforce",
+        "install_vllm_from_source_in_container",
+        "工具失败",
+        "已转入手动"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3",
+        "trace",
+        "profiling",
+        "tracelens"
+      ],
+      "source_project_code": "白鲨",
+      "source_project_uuid": "f1e5ff95-7362-47ef-8301-68c05ca84028",
+      "evidence_event_ids": [
+        "step-004"
+      ],
+      "evidence": [
+        "step-004"
+      ],
+      "confidence": 0.7,
+      "kind": "avoid",
+      "usage_count": 1,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-22T01:45:32+00:00"
+    },
+    {
+      "id": "exp-b17394b433",
+      "title": "白鲨: avoid",
+      "summary": "用户已清理残留 vLLM 进程；当前容器内无 vLLM/benchmark 残留进程，但本次 profiling workflow 未产生有效结果。",
+      "lesson": "用户已清理残留 vLLM 进程；当前容器内无 vLLM/benchmark 残留进程，但本次 profiling workflow 未产生有效结果。",
+      "avoid_when": "复查容器 VAOFORCE_baisha_vllm_qwen3_06b：只剩用户交互 docker exec shell；无 vLLM serve、VLLM::EngineCore、VLLM::Worker_TP、benchmark_serving 或 bench serve 进程。8080 /health 仍连接失败，符合服务已停止状态。无 /app/VAOForce/workdir/vllm-profile，benchmark log 不存在；serve log 保留此前 CUDA graph capture 卡住记录。本次 workflow status 文件仍是 stale waiting_serve_ready，不能作为成功结果使用。",
+      "trigger_keywords": [
+        "qwen3-0.6b",
+        "torch",
+        "profiling",
+        "用户已清理残留",
+        "vllm",
+        "进程",
+        "当前容器内无",
+        "vllm/benchmark",
+        "残留进程",
+        "但本次",
+        "workflow",
+        "未产生有效结果"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3",
+        "trace",
+        "profiling",
+        "tracelens"
+      ],
+      "source_project_code": "白鲨",
+      "source_project_uuid": "f1e5ff95-7362-47ef-8301-68c05ca84028",
+      "evidence_event_ids": [
+        "torch-prof-vllmbench-c150dd977d38"
+      ],
+      "evidence": [
+        "torch-prof-vllmbench-c150dd977d38"
+      ],
+      "confidence": 0.7,
+      "kind": "avoid",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-b8ec8e8712",
+      "title": "白鲨: avoid",
+      "summary": "vLLM source install stopped before completion marker for ref v0.25.0.",
+      "lesson": "vLLM source install stopped before completion marker for ref v0.25.0.",
+      "avoid_when": "running=False; completed=True; descendant_pids=[]",
+      "trigger_keywords": [
+        "install",
+        "vllm",
+        "from",
+        "source",
+        "v0.25.0",
+        "stopped",
+        "before",
+        "completion",
+        "marker",
+        "ref",
+        "running",
+        "false"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3",
+        "trace",
+        "profiling",
+        "tracelens"
+      ],
+      "source_project_code": "白鲨",
+      "source_project_uuid": "f1e5ff95-7362-47ef-8301-68c05ca84028",
+      "evidence_event_ids": [
+        "vllm-install-vllm-source-install-9cb37b8b41a3"
+      ],
+      "evidence": [
+        "vllm-install-vllm-source-install-9cb37b8b41a3"
+      ],
+      "confidence": 0.7,
+      "kind": "avoid",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-bd09bbc1f8",
+      "title": "白鲨: avoid",
+      "summary": "vLLM v0.25.0 重装第一次尝试已结束，但被源码目录中的本地修改阻塞。",
+      "lesson": "vLLM v0.25.0 重装第一次尝试已结束，但被源码目录中的本地修改阻塞。",
+      "avoid_when": "poll_vllm_source_install 显示 workflow vllm-source-install-9cb37b8b41a3 已完成但 project_status=blocked。git checkout v0.25.0 失败，原因是 pyproject.toml 和 requirements/* 存在本地修改会被覆盖。下一步在已确认的重装范围内清理 /app/VAOForce/workdir/vllm-src 的本地改动后重试安装。",
+      "trigger_keywords": [
+        "vllm",
+        "v0.25.0",
+        "source",
+        "reinstall",
+        "blocked",
+        "dirty",
+        "checkout",
+        "重装第一次尝试已结束",
+        "但被源码目录中的本地修改阻塞",
+        "poll_vllm_source_install",
+        "显示",
+        "workflow"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3",
+        "trace",
+        "profiling",
+        "tracelens"
+      ],
+      "source_project_code": "白鲨",
+      "source_project_uuid": "f1e5ff95-7362-47ef-8301-68c05ca84028",
+      "evidence_event_ids": [
+        "vllm-install-v0.25.0"
+      ],
+      "evidence": [
+        "vllm-install-v0.25.0"
+      ],
+      "confidence": 0.7,
+      "kind": "avoid",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-3115d83e41",
+      "title": "白鲨: positive",
+      "summary": "vLLM v0.20.2 源码安装完成并验证 import 成功。",
+      "lesson": "vLLM v0.20.2 源码安装完成并验证 import 成功。",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "vllm",
+        "v0.20.2",
+        "installed",
+        "from",
+        "source",
+        "源码安装完成并验证",
+        "import",
+        "成功"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3",
+        "trace",
+        "profiling",
+        "tracelens"
+      ],
+      "source_project_code": "白鲨",
+      "source_project_uuid": "f1e5ff95-7362-47ef-8301-68c05ca84028",
+      "evidence_event_ids": [
+        "step-005"
+      ],
+      "evidence": [
+        "step-005"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-45836de732",
+      "title": "白鲨: positive",
+      "summary": "安装 AMD SMI Python binding 后，vLLM 已能正常解析启动参数。",
+      "lesson": "安装 AMD SMI Python binding 后，vLLM 已能正常解析启动参数。",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "rocm",
+        "platform",
+        "detection",
+        "fixed",
+        "vllm",
+        "安装",
+        "amd",
+        "smi",
+        "python",
+        "binding",
+        "已能正常解析启动参数"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3",
+        "trace",
+        "profiling",
+        "tracelens"
+      ],
+      "source_project_code": "白鲨",
+      "source_project_uuid": "f1e5ff95-7362-47ef-8301-68c05ca84028",
+      "evidence_event_ids": [
+        "step-006"
+      ],
+      "evidence": [
+        "step-006"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-46bbf012c9",
+      "title": "白鲨: positive",
+      "summary": "poll_torch_profiling_job workflow completed.",
+      "lesson": "poll_torch_profiling_job workflow completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "qwen3-0.6b",
+        "profiling",
+        "poll_torch_profiling_job",
+        "workflow",
+        "completed"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3",
+        "trace",
+        "profiling",
+        "tracelens"
+      ],
+      "source_project_code": "白鲨",
+      "source_project_uuid": "f1e5ff95-7362-47ef-8301-68c05ca84028",
+      "evidence_event_ids": [
+        "torch-prof-vllmbench-257769a363d2"
+      ],
+      "evidence": [
+        "torch-prof-vllmbench-257769a363d2"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-3b3c546ca0",
+      "title": "光晕: avoid",
+      "summary": "vLLM source install stopped before completion marker for ref v0.25.1.",
+      "lesson": "vLLM source install stopped before completion marker for ref v0.25.1.",
+      "avoid_when": "running=False; completed=True; descendant_pids=[]",
+      "trigger_keywords": [
+        "install",
+        "vllm",
+        "from",
+        "source",
+        "v0.25.1",
+        "stopped",
+        "before",
+        "completion",
+        "marker",
+        "ref",
+        "running",
+        "false"
+      ],
+      "tags": [
+        "trace",
+        "qwen3",
+        "qwen3-0.6",
+        "tracelens",
+        "profiling"
+      ],
+      "source_project_code": "光晕",
+      "source_project_uuid": "94fd7717-b08d-4c1d-b634-c135495f3fcf",
+      "evidence_event_ids": [
+        "vllm-install-vllm-source-install-5ee08006e25d"
+      ],
+      "evidence": [
+        "vllm-install-vllm-source-install-5ee08006e25d"
+      ],
+      "confidence": 0.7,
+      "kind": "avoid",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-f429bb47a7",
+      "title": "光晕: avoid",
+      "summary": "已放弃在 rocm/pytorch ROCm 7.14 PyTorch 2.11/2.12 的 Python-managed ROCm SDK 镜像中源码编译 vLLM v0.25.1。",
+      "lesson": "已放弃在 rocm/pytorch ROCm 7.14 PyTorch 2.11/2.12 的 Python-managed ROCm SDK 镜像中源码编译 vLLM v0.25.1。",
+      "avoid_when": "观察到这些镜像没有传统 /opt/rocm；ROCm SDK/hipcc/amdclang++ 位于 /opt/venv 及 Python site-packages 下（_rocm_sdk_core、rocm_sdk_core 等）。vLLM v0.25.1 源码安装在 CMake 阶段报错 “Can't find CUDA or HIP installation”，说明当前 vLLM 源码编译流程未适配这种 Python-managed ROCm SDK 布局。后续除非采用 workaround（手动适配 ROCm SDK 路径/兼容 symlink/tree/安装传统 ROCm dev 包），否则应改用带传统 /opt/rocm 的 dev 镜像。",
+      "trigger_keywords": [
+        "decision",
+        "abandon",
+        "vllm",
+        "source",
+        "install",
+        "python-managed",
+        "rocm",
+        "image",
+        "已放弃在",
+        "rocm/pytorch",
+        "7.14",
+        "pytorch"
+      ],
+      "tags": [
+        "trace",
+        "qwen3",
+        "qwen3-0.6",
+        "tracelens",
+        "profiling"
+      ],
+      "source_project_code": "光晕",
+      "source_project_uuid": "94fd7717-b08d-4c1d-b634-c135495f3fcf",
+      "evidence_event_ids": [
+        "step-005"
+      ],
+      "evidence": [
+        "step-005"
+      ],
+      "confidence": 0.7,
+      "kind": "avoid",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-f9d6ae2d17",
+      "title": "光晕: positive",
+      "summary": "Project `光晕` was created.",
+      "lesson": "Project `光晕` was created.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "created",
+        "光晕",
+        "was"
+      ],
+      "tags": [
+        "trace",
+        "qwen3",
+        "qwen3-0.6",
+        "tracelens",
+        "profiling"
+      ],
+      "source_project_code": "光晕",
+      "source_project_uuid": "94fd7717-b08d-4c1d-b634-c135495f3fcf",
+      "evidence_event_ids": [
+        "project-created"
+      ],
+      "evidence": [
+        "project-created"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-baf1922f3b",
+      "title": "光晕: positive",
+      "summary": "Docker image pull completed for rocm/pytorch:rocm7.14_ubuntu24.04_py3.12_pytorch_release_2.11.0.",
+      "lesson": "Docker image pull completed for rocm/pytorch:rocm7.14_ubuntu24.04_py3.12_pytorch_release_2.11.0.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "pull",
+        "docker",
+        "image",
+        "rocm/pytorch",
+        "rocm7.14_ubuntu24.04_py3.12_pytorch_release_2.11.0",
+        "completed"
+      ],
+      "tags": [
+        "trace",
+        "qwen3",
+        "qwen3-0.6",
+        "tracelens",
+        "profiling"
+      ],
+      "source_project_code": "光晕",
+      "source_project_uuid": "94fd7717-b08d-4c1d-b634-c135495f3fcf",
+      "evidence_event_ids": [
+        "docker-pull-docker-pull-7432114e82ff"
+      ],
+      "evidence": [
+        "docker-pull-docker-pull-7432114e82ff"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-9ec244ace9",
+      "title": "光晕: positive",
+      "summary": "poll_docker_image_pull workflow completed.",
+      "lesson": "poll_docker_image_pull workflow completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "poll_docker_image_pull",
+        "docker-pull-41a98ac2268a",
+        "workflow",
+        "completed"
+      ],
+      "tags": [
+        "trace",
+        "qwen3",
+        "qwen3-0.6",
+        "tracelens",
+        "profiling"
+      ],
+      "source_project_code": "光晕",
+      "source_project_uuid": "94fd7717-b08d-4c1d-b634-c135495f3fcf",
+      "evidence_event_ids": [
+        "docker-pull-docker-pull-41a98ac2268a"
+      ],
+      "evidence": [
+        "docker-pull-docker-pull-41a98ac2268a"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-ba0a8761f5",
+      "title": "XINSHENG: avoid",
+      "summary": "已按用户确认尝试在容器 vaoforce-vllm-xinsheng-1 内直接运行官方 TraceLens microbench，并使用 skip_dependency_check=true；执行快速失败。",
+      "lesson": "已按用户确认尝试在容器 vaoforce-vllm-xinsheng-1 内直接运行官方 TraceLens microbench，并使用 skip_dependency_check=true；执行快速失败。",
+      "avoid_when": "workflow_id=tracelens-hw-fa24fffffee3，命令 python3 -m TraceLens.PerfModel.benchmarking.microbench --device 0 --output /app/VAOForce/workdir/tracelens_arch/R9700.json。失败原因：ModuleNotFoundError: No module named 'TraceLens'。未生成 /app/VAOForce/workdir/tracelens_arch/R9700.json。下一步需要在容器中安装 TraceLens 依赖；torch/triton 已在先前检查中存在，因此不安装 torch/triton。",
+      "trigger_keywords": [
+        "tracelens",
+        "hardware",
+        "benchmark",
+        "直接运行失败",
+        "已按用户确认尝试在容器",
+        "vaoforce-vllm-xinsheng-1",
+        "内直接运行官方",
+        "microbench",
+        "并使用",
+        "skip_dependency_check",
+        "true",
+        "执行快速失败"
+      ],
+      "tags": [
+        "kernel-optimization",
+        "qwen3-0.3B",
+        "vllm"
+      ],
+      "source_project_code": "XINSHENG",
+      "source_project_uuid": "4727e9ee-1cf7-47e5-869f-9fa1b68f7639",
+      "evidence_event_ids": [
+        "tracelens_hw_bench_direct_attempt"
+      ],
+      "evidence": [
+        "tracelens_hw_bench_direct_attempt"
+      ],
+      "confidence": 0.7,
+      "kind": "avoid",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-3006e246f5",
+      "title": "XINSHENG: avoid",
+      "summary": "按用户确认执行 patch_tracelens_vllm_in_container，但工具识别 vLLM patch version 为 v0.1.0，当前 patch 工具不支持该版本。",
+      "lesson": "按用户确认执行 patch_tracelens_vllm_in_container，但工具识别 vLLM patch version 为 v0.1.0，当前 patch 工具不支持该版本。",
+      "avoid_when": "container=vaoforce-vllm-xinsheng-1, source_dir=/app/vllm, reinstall=false。工具输出：repo=/root/vllm；Unsupported TraceLens vLLM patch version: v0.1.0。下一步需要检查容器内实际 vLLM 包版本、源码路径和 profiler config 代码，再决定是否指定 patch_version 或手动 patch。",
+      "trigger_keywords": [
+        "tracelens",
+        "vllm",
+        "patch",
+        "失败",
+        "版本识别不支持",
+        "按用户确认执行",
+        "patch_tracelens_vllm_in_container",
+        "但工具识别",
+        "version",
+        "v0.1.0",
+        "当前",
+        "工具不支持该版本"
+      ],
+      "tags": [
+        "kernel-optimization",
+        "qwen3-0.3B",
+        "vllm"
+      ],
+      "source_project_code": "XINSHENG",
+      "source_project_uuid": "4727e9ee-1cf7-47e5-869f-9fa1b68f7639",
+      "evidence_event_ids": [
+        "tracelens_vllm_patch_failed_unsupported_version"
+      ],
+      "evidence": [
+        "tracelens_vllm_patch_failed_unsupported_version"
+      ],
+      "confidence": 0.7,
+      "kind": "avoid",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-c7f5c6e291",
+      "title": "XINSHENG: positive",
+      "summary": "session_search completed.",
+      "lesson": "session_search completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "session_search",
+        "completed"
+      ],
+      "tags": [
+        "kernel-optimization",
+        "qwen3-0.3B",
+        "vllm"
+      ],
+      "source_project_code": "XINSHENG",
+      "source_project_uuid": "4727e9ee-1cf7-47e5-869f-9fa1b68f7639",
+      "evidence_event_ids": [
+        "confirmed-tool-session_search-session_search-0"
+      ],
+      "evidence": [
+        "confirmed-tool-session_search-session_search-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-0744d7b4f4",
+      "title": "XINSHENG: positive",
+      "summary": "get_project completed.",
+      "lesson": "get_project completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "get_project",
+        "completed"
+      ],
+      "tags": [
+        "kernel-optimization",
+        "qwen3-0.3B",
+        "vllm"
+      ],
+      "source_project_code": "XINSHENG",
+      "source_project_uuid": "4727e9ee-1cf7-47e5-869f-9fa1b68f7639",
+      "evidence_event_ids": [
+        "confirmed-tool-get_project-get_project-0"
+      ],
+      "evidence": [
+        "confirmed-tool-get_project-get_project-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-ca92d5a8e0",
+      "title": "XINSHENG: positive",
+      "summary": "execute_code completed.",
+      "lesson": "execute_code completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "execute_code",
+        "completed"
+      ],
+      "tags": [
+        "kernel-optimization",
+        "qwen3-0.3B",
+        "vllm"
+      ],
+      "source_project_code": "XINSHENG",
+      "source_project_uuid": "4727e9ee-1cf7-47e5-869f-9fa1b68f7639",
+      "evidence_event_ids": [
+        "confirmed-tool-execute_code-execute_code-0"
+      ],
+      "evidence": [
+        "confirmed-tool-execute_code-execute_code-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-c556c55827",
+      "title": "XINSHENG: positive",
+      "summary": "更新 plugin 后重新运行 resolve_tracelens_hotspot_to_vllm_op，结果仍正确推荐 unified_attention_with_output，confidence=high。",
+      "lesson": "更新 plugin 后重新运行 resolve_tracelens_hotspot_to_vllm_op，结果仍正确推荐 unified_attention_with_output，confidence=high。",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "plugin",
+        "更新后重试",
+        "hotspot",
+        "vllm",
+        "自动解析",
+        "更新",
+        "后重新运行",
+        "resolve_tracelens_hotspot_to_vllm_op",
+        "结果仍正确推荐",
+        "unified_attention_with_output",
+        "confidence",
+        "high"
+      ],
+      "tags": [
+        "kernel-optimization",
+        "qwen3-0.3B",
+        "vllm"
+      ],
+      "source_project_code": "XINSHENG",
+      "source_project_uuid": "4727e9ee-1cf7-47e5-869f-9fa1b68f7639",
+      "evidence_event_ids": [
+        "operator-optimization-flow-test-retry-after-plugin-update-20260721-150847"
+      ],
+      "evidence": [
+        "operator-optimization-flow-test-retry-after-plugin-update-20260721-150847"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-21T07:12:47+00:00"
+    },
+    {
+      "id": "exp-9ae6dfbdca",
+      "title": "XINSHENG: positive",
+      "summary": "项目目标已达成：围绕 Qwen3-0.6B 的热点 unified_attention_with_output / chunked_prefill_paged_decode 完成了自动解析、真实 fixture 捕获、replay workspace 构建、候选实现、correctness 验证、benchmark 和算子级 profiling。最终实现了针对 captured seq_len=2 full-prefill shape 的 HIP 专用 attention candidate，并在 replay benchmark 中相对 baseline 获得显著加速；同时补做了算子级 profiling 和 rocprof/PMC 探查，确认优化方向与热点归因。",
+      "lesson": "项目目标已达成：围绕 Qwen3-0.6B 的热点 unified_attention_with_output / chunked_prefill_paged_decode 完成了自动解析、真实 fixture 捕获、replay workspace 构建、候选实现、correctness 验证、benchmark 和算子级 profiling。最终实现了针对 captured seq_len=2 full-prefill shape 的 HIP 专用 attention candidate，并在 replay benchmark 中相对 baseline 获得显著加速；同时补做了算子级 profiling 和 rocprof/PMC 探查，确认优化方向与热点归因。",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "closed",
+        "项目目标已达成",
+        "围绕",
+        "qwen3-0.6b",
+        "的热点",
+        "unified_attention_with_output",
+        "chunked_prefill_paged_decode",
+        "完成了自动解析",
+        "真实",
+        "fixture",
+        "捕获",
+        "replay"
+      ],
+      "tags": [
+        "kernel-optimization",
+        "qwen3-0.3B",
+        "vllm"
+      ],
+      "source_project_code": "XINSHENG",
+      "source_project_uuid": "4727e9ee-1cf7-47e5-869f-9fa1b68f7639",
+      "evidence_event_ids": [
+        "project-closed"
+      ],
+      "evidence": [
+        "project-closed"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 1,
+      "score": 0,
+      "created_at": "2026-07-21T07:12:47+00:00",
+      "updated_at": "2026-07-22T02:15:59+00:00"
+    },
+    {
+      "id": "exp-11e1376879",
+      "title": "希望: avoid",
+      "summary": "TraceLens analysis 未启动成功，因为传入的是容器内 /home/sylvan 路径，工具需要 host-visible 路径。",
+      "lesson": "TraceLens analysis 未启动成功，因为传入的是容器内 /home/sylvan 路径，工具需要 host-visible 路径。",
+      "avoid_when": "run_tracelens_analysis returned: trace_path does not exist: /home/sylvan/.vaoforce/projects/workspaces/84d9e526-a34b-419f-80ac-e8936cf2a55b/vllm-profile/rank0.1784618582363095094.pt.trace.json.gz. Need retry with host paths under /home/DomainUsers/syliu/.vaoforce/... for both trace_paths and gpu_arch_json_path.",
+      "trigger_keywords": [
+        "tracelens",
+        "analysis",
+        "launch",
+        "failed",
+        "due",
+        "container",
+        "trace",
+        "paths",
+        "未启动成功",
+        "因为传入的是容器内",
+        "home/sylvan",
+        "路径"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3-0.6B",
+        "hip",
+        "operator-optimization"
+      ],
+      "source_project_code": "希望",
+      "source_project_uuid": "84d9e526-a34b-419f-80ac-e8936cf2a55b",
+      "evidence_event_ids": [
+        "step-017"
+      ],
+      "evidence": [
+        "step-017"
+      ],
+      "confidence": 0.7,
+      "kind": "avoid",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T09:48:35+00:00",
+      "updated_at": "2026-07-21T09:48:35+00:00"
+    },
+    {
+      "id": "exp-962301bcb1",
+      "title": "希望: user_correction",
+      "summary": "GEMM应该是做不过 tensile的",
+      "lesson": "GEMM应该是做不过 tensile的",
+      "avoid_when": "Similar user correction appears in a future project.",
+      "trigger_keywords": [
+        "gemm",
+        "应该是做不过",
+        "tensile"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3-0.6B",
+        "hip",
+        "operator-optimization"
+      ],
+      "source_project_code": "希望",
+      "source_project_uuid": "84d9e526-a34b-419f-80ac-e8936cf2a55b",
+      "evidence_event_ids": [
+        "audit-92e475aef5c2"
+      ],
+      "evidence": [
+        "audit-92e475aef5c2"
+      ],
+      "confidence": 0.75,
+      "kind": "user_correction",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T09:48:35+00:00",
+      "updated_at": "2026-07-21T09:48:35+00:00"
+    },
+    {
+      "id": "exp-963c2c4c42",
+      "title": "希望: positive",
+      "summary": "kernel_paged_attention_2d 对应外层 chunked_prefill_paged_decode 的 runtime signature capture 已成功完成，OpenAI 请求成功，采集到 16 条真实调用样本。",
+      "lesson": "kernel_paged_attention_2d 对应外层 chunked_prefill_paged_decode 的 runtime signature capture 已成功完成，OpenAI 请求成功，采集到 16 条真实调用样本。",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "paged",
+        "attention",
+        "runtime",
+        "signature",
+        "capture",
+        "completed",
+        "kernel_paged_attention_2d",
+        "对应外层",
+        "chunked_prefill_paged_decode",
+        "已成功完成",
+        "openai",
+        "请求成功"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3-0.6B",
+        "hip",
+        "operator-optimization"
+      ],
+      "source_project_code": "希望",
+      "source_project_uuid": "84d9e526-a34b-419f-80ac-e8936cf2a55b",
+      "evidence_event_ids": [
+        "step-025"
+      ],
+      "evidence": [
+        "step-025"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T09:48:35+00:00",
+      "updated_at": "2026-07-21T09:48:35+00:00"
+    },
+    {
+      "id": "exp-bd600ad286",
+      "title": "希望: positive",
+      "summary": "status: /home/DomainUsers/syliu/.vaoforce/projects/workspaces/84d9e526-a34b-419f-80ac-e8936cf2a55b/logs/kernelLab_workflows/op-signature-1784622458-1001034-223610.status.json",
+      "lesson": "status: /home/DomainUsers/syliu/.vaoforce/projects/workspaces/84d9e526-a34b-419f-80ac-e8936cf2a55b/logs/kernelLab_workflows/op-signature-1784622458-1001034-223610.status.json",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "poll_vllm_op_signature_capture",
+        "status",
+        "home/domainusers/syliu/.vaoforce/projects/workspaces/84d9e526-a34b-419f-80ac-e8936cf2a55b/logs/kernellab_workflows/op-signature-1784622458-1001034-223610.status.json"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3-0.6B",
+        "hip",
+        "operator-optimization"
+      ],
+      "source_project_code": "希望",
+      "source_project_uuid": "84d9e526-a34b-419f-80ac-e8936cf2a55b",
+      "evidence_event_ids": [
+        "confirmed-tool-poll_vllm_op_signature_capture-poll_vllm_op_signature_capture-0"
+      ],
+      "evidence": [
+        "confirmed-tool-poll_vllm_op_signature_capture-poll_vllm_op_signature_capture-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T09:48:35+00:00",
+      "updated_at": "2026-07-21T09:48:35+00:00"
+    },
+    {
+      "id": "exp-2f8933ef1d",
+      "title": "希望: positive",
+      "summary": "tool completed.",
+      "lesson": "tool completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "tool",
+        "completed"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3-0.6B",
+        "hip",
+        "operator-optimization"
+      ],
+      "source_project_code": "希望",
+      "source_project_uuid": "84d9e526-a34b-419f-80ac-e8936cf2a55b",
+      "evidence_event_ids": [
+        "confirmed-tool-tool-tool-0"
+      ],
+      "evidence": [
+        "confirmed-tool-tool-tool-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T09:48:35+00:00",
+      "updated_at": "2026-07-21T09:48:35+00:00"
+    },
+    {
+      "id": "exp-ccb0bb4a41",
+      "title": "希望: positive",
+      "summary": "get_project completed.",
+      "lesson": "get_project completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "get_project",
+        "completed"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3-0.6B",
+        "hip",
+        "operator-optimization"
+      ],
+      "source_project_code": "希望",
+      "source_project_uuid": "84d9e526-a34b-419f-80ac-e8936cf2a55b",
+      "evidence_event_ids": [
+        "confirmed-tool-get_project-get_project-0"
+      ],
+      "evidence": [
+        "confirmed-tool-get_project-get_project-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T09:48:35+00:00",
+      "updated_at": "2026-07-21T09:48:35+00:00"
+    },
+    {
+      "id": "exp-3c19b4c68d",
+      "title": "希望: positive",
+      "summary": "项目按用户请求退出/关闭。原目标是对 Qwen3-0.6B 的热点算子生成 HIP 版本并优化至可观性能；记录显示已完成容器/模型环境检查、Qwen3-0.6B eager torch profiling、R9700 硬件基准、TraceLens 多 rank 分析、热点从 GEMM 转向 paged attention，并成功捕获 chunked_prefill_paged_decode runtime signature，但尚未生成 HIP kernel 候选、建立完整 kernelLab 优化闭环或取得优化性能结果。用户备注说明本次项目调整原因是网络问题且与业务无关。",
+      "lesson": "项目按用户请求退出/关闭。原目标是对 Qwen3-0.6B 的热点算子生成 HIP 版本并优化至可观性能；记录显示已完成容器/模型环境检查、Qwen3-0.6B eager torch profiling、R9700 硬件基准、TraceLens 多 rank 分析、热点从 GEMM 转向 paged attention，并成功捕获 chunked_prefill_paged_decode runtime signature，但尚未生成 HIP kernel 候选、建立完整 kernelLab 优化闭环或取得优化性能结果。用户备注说明本次项目调整原因是网络问题且与业务无关。",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "closed",
+        "项目按用户请求退出",
+        "关闭",
+        "原目标是对",
+        "qwen3-0.6b",
+        "的热点算子生成",
+        "hip",
+        "版本并优化至可观性能",
+        "记录显示已完成容器",
+        "模型环境检查",
+        "eager",
+        "torch"
+      ],
+      "tags": [
+        "vllm",
+        "qwen3-0.6B",
+        "hip",
+        "operator-optimization"
+      ],
+      "source_project_code": "希望",
+      "source_project_uuid": "84d9e526-a34b-419f-80ac-e8936cf2a55b",
+      "evidence_event_ids": [
+        "project-closed"
+      ],
+      "evidence": [
+        "project-closed"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-21T09:48:35+00:00",
+      "updated_at": "2026-07-21T09:48:35+00:00"
+    },
+    {
+      "id": "exp-1f1456a4f5",
+      "title": "金戈: avoid",
+      "summary": "unified_attention replay fixture capture did not produce inputs.pt; vLLM serve timed out before readiness.",
+      "lesson": "unified_attention replay fixture capture did not produce inputs.pt; vLLM serve timed out before readiness.",
+      "avoid_when": "Polled status files op-fixture-1784682465-1342055-762030 and op-fixture-1784682453-1342055-345788. Both report success=false, stage=serve_ready_timeout, serve_ready=false. Container vaf-jinge-vllm-20260722 currently has no residual vLLM/EngineCore/APIServer processes. Target outputs /app/VAOForce/workdir/kernel_lab_tools/unified_attention_replay/inputs.pt and summary.json were not generated; serve.log exists. Log shows wrapper installed for vllm.model_executor.layers.attention.attention.unified_attention, model loaded, then APIServer raised RuntimeError: Engine core initialization failed. The log did not expose a more specific root cause beyond that summary.",
+      "trigger_keywords": [
+        "capture_vllm_op_replay_fixture",
+        "unified_attention",
+        "replay",
+        "fixture",
+        "capture",
+        "did",
+        "not",
+        "produce",
+        "inputs.pt",
+        "vllm",
+        "serve",
+        "timed"
+      ],
+      "tags": [
+        "model-optimization",
+        "workflow-test"
+      ],
+      "source_project_code": "金戈",
+      "source_project_uuid": "6ad0bbfb-c723-4a32-828c-b2e902499571",
+      "evidence_event_ids": [
+        "confirmed-tool-capture_vllm_op_replay_fixture-39-0"
+      ],
+      "evidence": [
+        "confirmed-tool-capture_vllm_op_replay_fixture-39-0"
+      ],
+      "confidence": 0.7,
+      "kind": "avoid",
+      "usage_count": 1,
+      "score": 0,
+      "created_at": "2026-07-22T01:28:38+00:00",
+      "updated_at": "2026-07-22T02:15:59+00:00"
+    },
+    {
+      "id": "exp-65895f79b7",
+      "title": "金戈: user_correction",
+      "summary": "我不是让你用vllm 0.23的镜像启动容器吗，你用的什么啊",
+      "lesson": "我不是让你用vllm 0.23的镜像启动容器吗，你用的什么啊",
+      "avoid_when": "Similar user correction appears in a future project.",
+      "trigger_keywords": [
+        "我不是让你用",
+        "vllm",
+        "0.23",
+        "的镜像启动容器吗",
+        "你用的什么啊"
+      ],
+      "tags": [
+        "model-optimization",
+        "workflow-test"
+      ],
+      "source_project_code": "金戈",
+      "source_project_uuid": "6ad0bbfb-c723-4a32-828c-b2e902499571",
+      "evidence_event_ids": [
+        "audit-ebc4868bd83b"
+      ],
+      "evidence": [
+        "audit-ebc4868bd83b"
+      ],
+      "confidence": 0.75,
+      "kind": "user_correction",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-22T01:28:38+00:00",
+      "updated_at": "2026-07-22T01:28:38+00:00"
+    },
+    {
+      "id": "exp-b7dc2e65ef",
+      "title": "金戈: positive",
+      "summary": "read_file completed.",
+      "lesson": "read_file completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "read_file",
+        "completed"
+      ],
+      "tags": [
+        "model-optimization",
+        "workflow-test"
+      ],
+      "source_project_code": "金戈",
+      "source_project_uuid": "6ad0bbfb-c723-4a32-828c-b2e902499571",
+      "evidence_event_ids": [
+        "confirmed-tool-read_file-read_file-0"
+      ],
+      "evidence": [
+        "confirmed-tool-read_file-read_file-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-22T01:28:38+00:00",
+      "updated_at": "2026-07-22T01:28:38+00:00"
+    },
+    {
+      "id": "exp-71b4e886d3",
+      "title": "金戈: positive",
+      "summary": "session_search completed.",
+      "lesson": "session_search completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "session_search",
+        "completed"
+      ],
+      "tags": [
+        "model-optimization",
+        "workflow-test"
+      ],
+      "source_project_code": "金戈",
+      "source_project_uuid": "6ad0bbfb-c723-4a32-828c-b2e902499571",
+      "evidence_event_ids": [
+        "confirmed-tool-session_search-session_search-0"
+      ],
+      "evidence": [
+        "confirmed-tool-session_search-session_search-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-22T01:28:38+00:00",
+      "updated_at": "2026-07-22T01:28:38+00:00"
+    },
+    {
+      "id": "exp-c39a0ba7fc",
+      "title": "金戈: positive",
+      "summary": "get_gpu_status completed.",
+      "lesson": "get_gpu_status completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "get_gpu_status",
+        "completed"
+      ],
+      "tags": [
+        "model-optimization",
+        "workflow-test"
+      ],
+      "source_project_code": "金戈",
+      "source_project_uuid": "6ad0bbfb-c723-4a32-828c-b2e902499571",
+      "evidence_event_ids": [
+        "confirmed-tool-get_gpu_status-get_gpu_status-0"
+      ],
+      "evidence": [
+        "confirmed-tool-get_gpu_status-get_gpu_status-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-22T01:28:38+00:00",
+      "updated_at": "2026-07-22T01:28:38+00:00"
+    },
+    {
+      "id": "exp-ef1eae112e",
+      "title": "金戈: positive",
+      "summary": "get_rocm_environment completed.",
+      "lesson": "get_rocm_environment completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "get_rocm_environment",
+        "completed"
+      ],
+      "tags": [
+        "model-optimization",
+        "workflow-test"
+      ],
+      "source_project_code": "金戈",
+      "source_project_uuid": "6ad0bbfb-c723-4a32-828c-b2e902499571",
+      "evidence_event_ids": [
+        "confirmed-tool-get_rocm_environment-get_rocm_environment-0"
+      ],
+      "evidence": [
+        "confirmed-tool-get_rocm_environment-get_rocm_environment-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-22T01:28:38+00:00",
+      "updated_at": "2026-07-22T01:28:38+00:00"
+    },
+    {
+      "id": "exp-f0b205ea43",
+      "title": "金戈: positive",
+      "summary": "项目已按用户请求退出。期间完成了容器清理、默认参数获取、新建 ROCm/vLLM 容器、vLLM 实现入口分析、GPU/ROCm 环境检查，以及 unified_attention replay fixture 抓取尝试。最终未完成“完整测试模型优化流程”：replay fixture 抓取在 vLLM serve readiness 阶段失败，未生成 inputs.pt/summary.json；后续排查显示无 wrapper 的 vLLM serve 基线也出现 EngineCore initialization failed，因此 blocker 收敛为当前容器/参数/环境下 vLLM serve 基线启动失败，而非 unified_attention 单点 wrapper 问题。",
+      "lesson": "项目已按用户请求退出。期间完成了容器清理、默认参数获取、新建 ROCm/vLLM 容器、vLLM 实现入口分析、GPU/ROCm 环境检查，以及 unified_attention replay fixture 抓取尝试。最终未完成“完整测试模型优化流程”：replay fixture 抓取在 vLLM serve readiness 阶段失败，未生成 inputs.pt/summary.json；后续排查显示无 wrapper 的 vLLM serve 基线也出现 EngineCore initialization failed，因此 blocker 收敛为当前容器/参数/环境下 vLLM serve 基线启动失败，而非 unified_attention 单点 wrapper 问题。",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "closed",
+        "项目已按用户请求退出",
+        "期间完成了容器清理",
+        "默认参数获取",
+        "新建",
+        "rocm/vllm",
+        "容器",
+        "vllm",
+        "实现入口分析",
+        "gpu/rocm",
+        "环境检查",
+        "以及"
+      ],
+      "tags": [
+        "model-optimization",
+        "workflow-test"
+      ],
+      "source_project_code": "金戈",
+      "source_project_uuid": "6ad0bbfb-c723-4a32-828c-b2e902499571",
+      "evidence_event_ids": [
+        "project-closed"
+      ],
+      "evidence": [
+        "project-closed"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-22T01:28:38+00:00",
+      "updated_at": "2026-07-22T01:28:38+00:00"
+    }
+  ],
+  "avoid_records": [
+    {
+      "id": "avoid-1a9277ad53",
+      "source_experience": {
+        "id": "exp-1d2138fab8",
+        "title": "亮剑: reusable project lesson",
+        "summary": "项目已按用户要求结束。已完成 ROCm/vLLM 容器创建、vLLM operator/kernel 索引、Qwen3-0.6B benchmark、torch profiling、trace/operator 详细分析报告，并清理 profiling 后残留的 vLLM serve。未完成最终基于 TraceLens hardware benchmark 的 roofline/analysis.md；原因是容器 vaoforce-vllm-liangjian-1 使用 Python 3.14，安装 TraceLens 失败：TraceLens 固定依赖 xprof==2.20.1，但当前 Python 3.14 环境下 pip 找不到可用的 xprof==2.20.1，因此 TraceLens 与 TraceLens microbench 仍缺失，run_tracelens_hardware_benchmark 无法安全执行。",
+        "tags": [],
+        "source_project_code": "亮剑",
+        "source_project_uuid": "f2c155e7-e9a4-4536-8777-c82296e83cff",
+        "evidence": [
+          "已停止 Qwen3-0.6B torch profiling 后残留的 vLLM serve 进程。",
+          "已对 workflow vllmbench-ba980f7c38d1 的 rank0/rank1 torch profiler trace 做本地结构化分析，提取 benchmark、trace span、kernel/collective/attention/GEMM/sampling 等主要开销。",
+          "已重新生成 Qwen3-0.6B torch trace 算子分析报告，并保存 Markdown 与 JSON 产物。",
+          "已重新生成 vllmbench-ba980f7c38d1 的详细 trace 算子分析报告和算子汇总 CSV。",
+          "项目已按用户要求结束。已完成 ROCm/vLLM 容器创建、vLLM operator/kernel 索引、Qwen3-0.6B benchmark、torch profiling、trace/operator 详细分析报告，并清理 profiling 后残留的 vLLM serve。未完成最终基于 TraceLens hardware benchmark 的 roofline/analysis.md；原因是容器 vaoforce-vllm-liangjian-1 使用 Python 3.14，安装 TraceLens 失败：TraceLens 固定依赖 xprof==2.20.1，但当前 Python 3.14 环境下 pip 找不到可用的 xprof==2.20.1，因此 TraceLens 与 TraceLens microbench 仍缺失，run_tracelens_hardware_benchmark 无法安全执行。"
+        ],
+        "usage_count": 1,
+        "score": 1,
+        "created_at": "2026-07-21T01:23:48+00:00",
+        "updated_at": "2026-07-21T01:31:10+00:00",
+        "verified_count": 1,
+        "confidence": 0.55,
+        "feedback": [
+          {
+            "score": 1,
+            "feedback": "",
+            "created_at": "2026-07-21T01:31:10+00:00"
+          }
+        ]
+      },
+      "score": -6,
+      "feedback": "tool已更新，目前执行hardware benchmark不需要在镜像中安装traceLen",
+      "created_at": "2026-07-21T01:47:54+00:00"
+    }
+  ],
+  "usage_history": [
+    {
+      "usage_id": "use-a91ee0ac9e",
+      "query": "为 qwen3-0.3B 优化热点算子：ROCm vLLM Docker 容器、serve benchmark torch profiler TraceLens 工作流",
+      "experience_ids": [
+        "exp-1d2138fab8",
+        "exp-ee221a13d5",
+        "exp-c4ccf6b177"
+      ],
+      "used_at": "2026-07-21T01:29:52+00:00",
+      "awaiting_feedback": false,
+      "feedback_at": "2026-07-21T01:47:54+00:00",
+      "rating": "negative",
+      "score": 6
+    },
+    {
+      "usage_id": "use-087eb9c76e",
+      "query": "TraceLens hardware benchmark VAOForce vLLM ROCm container skip_dependency_check active project",
+      "experience_ids": [
+        "pm-note-0f321bcde8",
+        "exp-ee221a13d5",
+        "pm-note-10b3043be4"
+      ],
+      "used_at": "2026-07-21T01:54:38+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-73b129dec7",
+      "query": "TraceLens hardware benchmark standalone backend no TraceLens install VAOForce active project",
+      "experience_ids": [
+        "pm-note-0f321bcde8",
+        "exp-ee221a13d5",
+        "pm-note-10b3043be4"
+      ],
+      "used_at": "2026-07-21T01:59:56+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-c196c4f476",
+      "query": "TraceLens analysis use standalone hardware baseline gpu_arch_json_path vLLM torch profiler traces R9700",
+      "experience_ids": [
+        "exp-ee221a13d5",
+        "pm-note-10b3043be4",
+        "pm-note-61bcb869b1"
+      ],
+      "used_at": "2026-07-21T02:02:01+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-2ee41f465a",
+      "query": "vLLM torch profiling graph replay capture capture_torch_profiler_dir TraceLens new method",
+      "experience_ids": [
+        "exp-ee221a13d5",
+        "pm-note-61bcb869b1",
+        "pm-note-10b3043be4"
+      ],
+      "used_at": "2026-07-21T02:17:20+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-118c3cb66b",
+      "query": "TraceLens analysis graph replay capture vLLM torch profiler capture_folder hardware baseline",
+      "experience_ids": [
+        "pm-note-2e3bceafa3",
+        "exp-ee221a13d5",
+        "pm-note-10b3043be4"
+      ],
+      "used_at": "2026-07-21T02:49:30+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-30206b9b20",
+      "query": "vLLM TraceLens hotspot to custom op kernelLab operator optimization workflow create workspace real fixture",
+      "experience_ids": [
+        "exp-ee221a13d5",
+        "pm-note-10b3043be4",
+        "pm-note-2e3bceafa3"
+      ],
+      "used_at": "2026-07-21T03:10:40+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-27c0fc453e",
+      "query": "vLLM op signature capture reuse previous settings target operator container model request payload wrappers",
+      "experience_ids": [
+        "pm-note-2e3bceafa3",
+        "exp-ee221a13d5"
+      ],
+      "used_at": "2026-07-21T06:11:02+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-7ffa962631",
+      "query": "开始优化 vLLM unified_attention_with_output 算子 创建 replay fixture workspace validation benchmark",
+      "experience_ids": [
+        "exp-ee221a13d5",
+        "pm-note-61bcb869b1",
+        "pm-note-3b34bdc5a0"
+      ],
+      "used_at": "2026-07-21T06:13:50+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-e3703c4b2b",
+      "query": "rms_norm HIP kernel optimize profile rocprof VAOForce kernelLab",
+      "experience_ids": [
+        "pm-note-ca00782fab",
+        "exp-c4ccf6b177",
+        "exp-7400e5d113"
+      ],
+      "used_at": "2026-07-22T01:45:32+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-9328eb431d",
+      "query": "新的方法 优化算子 operator optimization replay fixture broad shape dtype validation vLLM VAF",
+      "experience_ids": [
+        "exp-1f1456a4f5",
+        "exp-9ae6dfbdca",
+        "pm-note-2e3bceafa3"
+      ],
+      "used_at": "2026-07-22T02:15:59+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-d8827eb766",
+      "query": "继续开始优化 VAF vLLM kernel operator workspace candidate validation benchmark",
+      "experience_ids": [
+        "exp-ee221a13d5",
+        "exp-0d213b3fa6",
+        "pm-note-61bcb869b1"
+      ],
+      "used_at": "2026-07-22T02:25:35+00:00",
+      "awaiting_feedback": true
+    }
+  ],
   "manager": {
-    "level": "L1 Apprentice PM",
-    "xp": 0,
-    "next_level_xp": 50
+    "level": "L3 Optimization PM",
+    "xp": 205,
+    "next_level_xp": 350
   },
-  "updated_at": "2026-07-20T08:59:26+00:00",
+  "updated_at": "2026-07-22T02:25:35+00:00",
   "user_project_feedback": [
     {
       "id": "pm-note-61bcb869b1",
@@ -20,8 +1648,8 @@
       "context": "Sent from the ProjectMgr card Speak to Mgr box.",
       "verify_later": true,
       "created_at": "2026-07-20T04:13:40+00:00",
-      "usage_count": 1,
-      "updated_at": "2026-07-20T08:20:36+00:00",
+      "usage_count": 5,
+      "updated_at": "2026-07-22T02:25:35+00:00",
       "verified_count": 0,
       "rejected_count": 0,
       "confidence": 0.5
@@ -37,7 +1665,9 @@
       "created_at": "2026-07-20T04:15:16+00:00",
       "verified_count": 0,
       "rejected_count": 0,
-      "confidence": 0.5
+      "confidence": 0.5,
+      "usage_count": 1,
+      "updated_at": "2026-07-21T06:13:50+00:00"
     },
     {
       "id": "pm-note-10b3043be4",
@@ -88,8 +1718,235 @@
       "confidence": 0.5,
       "verified_count": 0,
       "rejected_count": 0,
+      "usage_count": 7,
+      "updated_at": "2026-07-21T03:10:40+00:00"
+    },
+    {
+      "id": "pm-note-507457fadc",
+      "project_code": "光晕",
+      "project_uuid": "94fd7717-b08d-4c1d-b634-c135495f3fcf",
+      "project_goal": "分析 qwen3 0.6 的 trace 详情",
+      "message_to_project_manager": "经验记录：目前 rocm/pytorch ROCm 7.14 PyTorch 2.11/2.12 镜像采用 Python-managed ROCm SDK，ROCm SDK/hipcc/amdclang++ 位于 /opt/venv 和 Python site-packages（如 _rocm_sdk_core、rocm_sdk_core），没有传统 /opt/rocm。vLLM v0.25.1 源码编译在 CMake 阶段报 “Can't find CUDA or HIP installation”。后续做 vLLM 源码安装时，不要默认使用这类 Python-managed ROCm 镜像；应优先选择带传统 /opt/rocm 的 ROCm dev 镜像，除非明确要做 SDK 路径适配、兼容 symlink/tree 或安装传统 ROCm dev 包。",
+      "context": "用户明确要求把该结论记录到 ProjectMgr 的经验里面，而不仅是项目步骤或 assistant memory。",
+      "verify_later": true,
+      "created_at": "2026-07-21T01:19:34+00:00",
+      "trigger_keywords": [
+        "经验记录",
+        "目前",
+        "rocm/pytorch",
+        "rocm",
+        "7.14",
+        "pytorch",
+        "2.11/2.12",
+        "镜像采用",
+        "python-managed",
+        "sdk",
+        "sdk/hipcc/amdclang++",
+        "位于",
+        "opt/venv",
+        "python",
+        "site-packages",
+        "rocm_sdk_core",
+        "没有传统",
+        "opt/rocm",
+        "vllm",
+        "v0.25.1",
+        "源码编译在",
+        "cmake",
+        "阶段报",
+        "can"
+      ],
+      "trigger_tools": [],
+      "trigger_context": "用户明确要求把该结论记录到 ProjectMgr 的经验里面，而不仅是项目步骤或 assistant memory。",
+      "applies_to": [
+        "project",
+        "tool",
+        "report"
+      ],
+      "confidence": 0.5,
+      "verified_count": 0,
+      "rejected_count": 0
+    },
+    {
+      "id": "pm-note-ca00782fab",
+      "project_code": "光晕",
+      "project_uuid": "94fd7717-b08d-4c1d-b634-c135495f3fcf",
+      "project_goal": "分析 qwen3 0.6 的 trace 详情",
+      "goal_achieved": false,
+      "user_note": "用户说：算了 结束项目把",
+      "message_to_project_manager": "项目关闭经验：rocm/pytorch ROCm 7.14 PyTorch 2.11/2.12 镜像采用 Python-managed ROCm SDK，没有传统 /opt/rocm；vLLM v0.25.1 源码编译会在 CMake 阶段报 “Can't find CUDA or HIP installation”。后续 vLLM 源码安装应优先使用带传统 /opt/rocm 的 ROCm dev 镜像，除非专门做 SDK 路径适配/workaround。",
+      "verify_later": true,
+      "created_at": "2026-07-21T01:23:48+00:00",
+      "trigger_keywords": [
+        "项目关闭经验",
+        "rocm/pytorch",
+        "rocm",
+        "7.14",
+        "pytorch",
+        "2.11/2.12",
+        "镜像采用",
+        "python-managed",
+        "sdk",
+        "没有传统",
+        "opt/rocm",
+        "vllm",
+        "v0.25.1",
+        "源码编译会在",
+        "cmake",
+        "阶段报",
+        "can",
+        "find",
+        "cuda",
+        "hip",
+        "installation",
+        "后续",
+        "源码安装应优先使用带传统",
+        "dev"
+      ],
+      "trigger_tools": [],
+      "trigger_context": "分析 qwen3 0.6 的 trace 详情",
+      "applies_to": [
+        "project",
+        "tool",
+        "report"
+      ],
+      "confidence": 0.5,
+      "verified_count": 0,
+      "rejected_count": 0,
       "usage_count": 1,
-      "updated_at": "2026-07-20T08:20:36+00:00"
+      "updated_at": "2026-07-22T01:45:32+00:00"
+    },
+    {
+      "id": "pm-note-0f321bcde8",
+      "project_code": "XINSHENG",
+      "project_uuid": "4727e9ee-1cf7-47e5-869f-9fa1b68f7639",
+      "project_goal": "为qwen3-0.6B优化一个热点算子",
+      "message_to_project_manager": "经验记录：TraceLens hardware benchmark 在容器缺 TraceLens/TraceLens microbench 但 torch ROCm 可用时，不要建议安装 TraceLens；应使用 run_tracelens_hardware_benchmark 的 benchmark_backend=auto 或 benchmark_backend=standalone。即使 skip_dependency_check=true，auto 也应先探测后端并在缺 TraceLens 时走 standalone。只有 downstream TraceLens analysis 拒绝 standalone JSON schema 时，才考虑安装 TraceLens 并用 benchmark_backend=tracelens。",
+      "context": "当前项目 XINSHENG：容器 vaoforce-vllm-xinsheng-1 中 check_tracelens_container_deps 显示 torch/triton OK，但 TraceLens 与 TraceLens microbench 缺失。用户指出记得可以不安装直接执行，因此该操作偏好/经验应记录到 ProjectMgr 经验库以供后续项目复用。",
+      "verify_later": true,
+      "created_at": "2026-07-21T01:46:40+00:00",
+      "trigger_keywords": [
+        "经验记录",
+        "tracelens",
+        "hardware",
+        "benchmark",
+        "在某些",
+        "vaoforce",
+        "环境下可以先尝试直接执行",
+        "run_tracelens_hardware_benchmark",
+        "不必因为",
+        "check_tracelens_container_deps",
+        "显示容器内缺",
+        "tracelens/tracelens",
+        "microbench",
+        "就立即安装依赖",
+        "可使用",
+        "skip_dependency_check",
+        "true",
+        "直接运行",
+        "如果直接执行失败",
+        "再回退到安装",
+        "依赖",
+        "当前项目",
+        "xinsheng",
+        "容器"
+      ],
+      "trigger_tools": [
+        "tracelens",
+        "benchmark"
+      ],
+      "trigger_context": "当前项目 XINSHENG：容器 vaoforce-vllm-xinsheng-1 中 check_tracelens_container_deps 显示 torch/triton OK，但 TraceLens 与 TraceLens microbench 缺失。用户指出记得可以不安装直接执行，因此该操作偏好/经验应记录到 ProjectMgr 经验库以供后续项目复用。",
+      "applies_to": [
+        "project",
+        "tool",
+        "report"
+      ],
+      "confidence": 0.5,
+      "verified_count": 0,
+      "rejected_count": 0,
+      "usage_count": 2,
+      "updated_at": "2026-07-21T01:59:56+00:00"
+    },
+    {
+      "id": "pm-note-2e3bceafa3",
+      "project_code": "XINSHENG",
+      "project_uuid": "4727e9ee-1cf7-47e5-869f-9fa1b68f7639",
+      "project_goal": "为qwen3-0.6B优化一个热点算子",
+      "message_to_project_manager": "经验记录：如果要做 vLLM graph mode / graph replay + capture profiling，必须先 patch vLLM TraceLens profiling 支持，再运行 profiling；capture_torch_profiler_dir 和 detailed_trace_annotation 依赖该 patch，否则 serve 可能拒绝 profiler 参数或无法生成 capture 产物。",
+      "context": "当前项目 XINSHENG：用户纠正说重新按新的 graph mode profiling 方法前应先打 patch。",
+      "verify_later": true,
+      "created_at": "2026-07-21T02:27:01+00:00",
+      "trigger_keywords": [
+        "经验记录",
+        "如果要做",
+        "vllm",
+        "graph",
+        "mode",
+        "replay",
+        "capture",
+        "profiling",
+        "必须先",
+        "patch",
+        "tracelens",
+        "支持",
+        "再运行",
+        "capture_torch_profiler_dir",
+        "detailed_trace_annotation",
+        "依赖该",
+        "否则",
+        "serve",
+        "可能拒绝",
+        "profiler",
+        "参数或无法生成",
+        "产物",
+        "当前项目",
+        "xinsheng"
+      ],
+      "trigger_tools": [
+        "tracelens",
+        "profiling"
+      ],
+      "trigger_context": "当前项目 XINSHENG：用户纠正说重新按新的 graph mode profiling 方法前应先打 patch。",
+      "applies_to": [
+        "project",
+        "tool",
+        "report"
+      ],
+      "confidence": 0.5,
+      "verified_count": 0,
+      "rejected_count": 0,
+      "usage_count": 4,
+      "updated_at": "2026-07-22T02:15:59+00:00"
+    },
+    {
+      "id": "pm-note-004b3be119",
+      "project_code": "希望",
+      "project_uuid": "84d9e526-a34b-419f-80ac-e8936cf2a55b",
+      "project_goal": "对qwen3-0.6B的热点算子生成一个hip版本并优化至可观性能",
+      "goal_achieved": false,
+      "user_note": "项目调整 网络问题 与业务无关",
+      "message_to_project_manager": "",
+      "verify_later": true,
+      "created_at": "2026-07-21T09:48:35+00:00",
+      "trigger_keywords": [
+        "项目调整",
+        "网络问题",
+        "与业务无关",
+        "qwen3-0.6b",
+        "的热点算子生成一个",
+        "hip",
+        "版本并优化至可观性能"
+      ],
+      "trigger_tools": [],
+      "trigger_context": "对qwen3-0.6B的热点算子生成一个hip版本并优化至可观性能",
+      "applies_to": [
+        "project",
+        "tool",
+        "report"
+      ],
+      "confidence": 0.5,
+      "verified_count": 0,
+      "rejected_count": 0
     }
   ]
 }

@@ -531,7 +531,8 @@ RUN_TRACELENS_HARDWARE_BENCHMARK_SCHEMA = {
                 "type": "string",
                 "description": (
                     "Optional Docker container name. Recommended for hardware benchmark. "
-                    "The container must have TraceLens, torch, triton, and ROCm GPU access."
+                    "For benchmark_backend=standalone, the container only needs torch with ROCm GPU access. "
+                    "For benchmark_backend=tracelens, it must have TraceLens, torch, and triton."
                 ),
             },
             "container_workdir": {
@@ -546,8 +547,18 @@ RUN_TRACELENS_HARDWARE_BENCHMARK_SCHEMA = {
             },
             "skip_dependency_check": {
                 "type": "boolean",
-                "description": "Skip the container import check for TraceLens/torch/triton before launching benchmark.",
+                "description": "Skip the container import check before launching benchmark.",
                 "default": False,
+            },
+            "benchmark_backend": {
+                "type": "string",
+                "description": (
+                    "Hardware benchmark backend. tracelens uses TraceLens.PerfModel.benchmarking.microbench. "
+                    "standalone uses only torch and does not require installing TraceLens in the container. "
+                    "auto uses TraceLens when available and falls back to standalone."
+                ),
+                "enum": ["auto", "tracelens", "standalone"],
+                "default": "auto",
             },
             "output_path": {
                 "type": "string",

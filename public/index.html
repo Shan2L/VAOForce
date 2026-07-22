@@ -23,6 +23,7 @@
       --ok: #059669;
       --warn: #b45309;
       --font-sans: Inter, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-chat: "Inter", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --font-mono: "JetBrains Mono", "SFMono-Regular", "Cascadia Code", Consolas, "Liberation Mono", monospace;
     }
 
@@ -80,6 +81,7 @@
       display: none;
       min-height: 0;
       height: 100%;
+      max-height: calc(100vh - 68px);
       border: 1px solid rgba(37, 99, 235, 0.22);
       border-radius: 20px;
       padding: 15px;
@@ -93,8 +95,8 @@
     }
 
     body.has-project .project-strip {
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr) auto;
+      display: flex;
+      flex-direction: column;
       gap: 14px;
       align-items: stretch;
     }
@@ -106,6 +108,7 @@
     }
 
     .project-summary {
+      flex: 0 0 auto;
       min-width: 0;
       display: grid;
       gap: 7px;
@@ -153,16 +156,39 @@
       white-space: nowrap;
     }
 
+    .project-count {
+      width: fit-content;
+      border-radius: 999px;
+      padding: 3px 8px;
+      color: var(--muted);
+      background: rgba(37, 99, 235, 0.06);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
     .project-bone {
       position: relative;
+      flex: 1 1 auto;
       min-width: 0;
       min-height: 0;
+      max-height: 100%;
+      overscroll-behavior: contain;
       padding: 4px 0;
       overflow-y: auto;
       scrollbar-width: thin;
     }
 
+    .project-bone::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    .project-bone::-webkit-scrollbar-thumb {
+      border-radius: 999px;
+      background: rgba(37, 99, 235, 0.26);
+    }
+
     .project-actions {
+      flex: 0 0 auto;
       display: flex;
       align-items: center;
       justify-content: stretch;
@@ -178,6 +204,16 @@
       font-size: 13px;
       background:
         linear-gradient(180deg, rgba(239, 246, 255, 0.96), rgba(255, 255, 255, 0.78));
+    }
+
+    .project-history {
+      width: 100%;
+      min-height: 38px;
+      border-color: rgba(124, 58, 237, 0.22);
+      color: var(--accent-2);
+      font-size: 12px;
+      background:
+        linear-gradient(180deg, rgba(245, 243, 255, 0.96), rgba(255, 255, 255, 0.76));
     }
 
     .project-exit {
@@ -207,7 +243,7 @@
       grid-template-columns: 1fr;
       gap: 11px;
       align-items: stretch;
-      padding-left: 24px;
+      padding: 2px 2px 8px 24px;
     }
 
     .project-node {
@@ -251,6 +287,10 @@
 
     .project-node.cancelled::before {
       background: #fb7185;
+    }
+
+    .project-node.tool_event::before {
+      background: #a78bfa;
     }
 
     .project-node-title {
@@ -319,6 +359,81 @@
       background: rgba(255, 255, 255, 0.68);
     }
 
+    .project-history-modal {
+      width: min(760px, calc(100vw - 32px));
+      max-height: min(760px, calc(100vh - 48px));
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+
+    .project-history-body {
+      min-height: 0;
+      overflow-y: auto;
+      display: grid;
+      gap: 14px;
+      padding-right: 4px;
+      scrollbar-width: thin;
+    }
+
+    .project-history-section {
+      display: grid;
+      gap: 10px;
+    }
+
+    .project-history-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .project-history-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .history-filter {
+      border-radius: 999px;
+      padding: 6px 10px;
+      border-color: rgba(37, 99, 235, 0.16);
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.72);
+      font-size: 11px;
+      font-weight: 850;
+    }
+
+    .history-filter.active {
+      border-color: rgba(37, 99, 235, 0.52);
+      color: #ffffff;
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      box-shadow: 0 10px 20px rgba(37, 99, 235, 0.14);
+    }
+
+    .project-history-list {
+      position: relative;
+      display: grid;
+      gap: 10px;
+      padding-left: 24px;
+    }
+
+    .project-history-list::before {
+      content: "";
+      position: absolute;
+      left: 8px;
+      top: 12px;
+      bottom: 12px;
+      width: 2px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(37, 99, 235, 0.20), rgba(124, 58, 237, 0.28));
+    }
+
     .modal-project-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -370,6 +485,17 @@
       line-height: 1.45;
     }
 
+    .modal-field input {
+      width: 100%;
+      border: 1px solid rgba(37, 99, 235, 0.18);
+      border-radius: 14px;
+      padding: 10px 11px;
+      color: var(--text);
+      background: var(--input);
+      font-family: var(--font-sans);
+      line-height: 1.45;
+    }
+
     .modal-actions {
       display: flex;
       justify-content: flex-end;
@@ -390,6 +516,89 @@
       font-size: 14px;
       line-height: 1.5;
       resize: vertical;
+    }
+
+    .experience-feedback-card {
+      display: grid;
+      gap: 10px;
+      border: 1px solid rgba(37, 99, 235, 0.16);
+      border-radius: 16px;
+      padding: 13px;
+      background: rgba(255, 255, 255, 0.70);
+    }
+
+    .experience-feedback-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 4px;
+    }
+
+    .experience-feedback-chip {
+      border: 1px solid rgba(37, 99, 235, 0.16);
+      border-radius: 999px;
+      padding: 4px 8px;
+      color: var(--muted);
+      background: rgba(37, 99, 235, 0.06);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .experience-feedback-text {
+      max-height: 160px;
+      overflow: auto;
+      border-radius: 13px;
+      padding: 10px 11px;
+      color: var(--text);
+      background: rgba(37, 99, 235, 0.055);
+      font-size: 13px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+
+    .rating-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .rating-choice {
+      justify-content: center;
+      border-radius: 14px;
+    }
+
+    .rating-choice.selected-positive {
+      border-color: rgba(22, 163, 74, 0.55);
+      color: #166534;
+      background: linear-gradient(180deg, rgba(240, 253, 244, 0.98), rgba(187, 247, 208, 0.72));
+    }
+
+    .rating-choice.selected-negative {
+      border-color: rgba(225, 29, 72, 0.48);
+      color: #9f1239;
+      background: linear-gradient(180deg, rgba(255, 241, 242, 0.98), rgba(254, 205, 211, 0.68));
+    }
+
+    .score-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .score-row input[type="range"] {
+      width: 100%;
+    }
+
+    .score-badge {
+      min-width: 44px;
+      border-radius: 999px;
+      padding: 6px 10px;
+      text-align: center;
+      color: #ffffff;
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      font-weight: 900;
     }
 
     h1 {
@@ -459,8 +668,51 @@
     }
 
     button.small {
-      padding: 5px 9px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 32px;
+      padding: 7px 12px;
+      gap: 7px;
+      border-color: rgba(37, 99, 235, 0.18);
+      border-radius: 999px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(239, 246, 255, 0.84));
+      color: var(--text);
       font-size: 12px;
+      font-weight: 850;
+      box-shadow: 0 8px 18px rgba(37, 99, 235, 0.08);
+    }
+
+    button.small:hover:not(:disabled) {
+      border-color: rgba(37, 99, 235, 0.42);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 1), rgba(219, 234, 254, 0.95));
+      box-shadow: 0 12px 24px rgba(37, 99, 235, 0.13);
+    }
+
+    button.small.accent {
+      border-color: rgba(37, 99, 235, 0.58);
+      color: #ffffff;
+      background:
+        linear-gradient(135deg, #2563eb, #7c3aed 62%, #0ea5e9);
+      box-shadow: 0 12px 24px rgba(37, 99, 235, 0.18);
+    }
+
+    .button-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      background: rgba(37, 99, 235, 0.10);
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    button.small.accent .button-icon {
+      background: rgba(255, 255, 255, 0.20);
     }
 
     .theme-toggle {
@@ -629,6 +881,12 @@
         inset 0 1px 0 rgba(255, 255, 255, 0.07);
     }
 
+    :root[data-theme="dark"] .thinking-dock {
+      border-color: rgba(147, 197, 253, 0.20);
+      background: rgba(48, 61, 83, 0.90);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+    }
+
     :root[data-theme="dark"] .message.user {
       background:
         linear-gradient(135deg, rgba(59, 130, 246, 0.82), rgba(99, 102, 241, 0.78));
@@ -649,6 +907,7 @@
     :root[data-theme="dark"] input,
     :root[data-theme="dark"] textarea,
     :root[data-theme="dark"] .manager-message-input,
+    :root[data-theme="dark"] .modal-field input,
     :root[data-theme="dark"] .modal-field textarea {
       border-color: rgba(148, 163, 184, 0.22);
       background: rgba(54, 67, 91, 0.82);
@@ -657,22 +916,43 @@
 
     :root[data-theme="dark"] .template,
     :root[data-theme="dark"] .activity-chip,
-    :root[data-theme="dark"] .project-code {
+    :root[data-theme="dark"] .project-code,
+    :root[data-theme="dark"] .project-count {
       border-color: rgba(148, 163, 184, 0.16);
       background: rgba(60, 74, 99, 0.68);
       color: #bfdbfe;
     }
 
     :root[data-theme="dark"] .project-node,
-    :root[data-theme="dark"] .modal-kv {
+    :root[data-theme="dark"] .modal-kv,
+    :root[data-theme="dark"] .experience-feedback-card,
+    :root[data-theme="dark"] .experience-feedback-text {
       border-color: rgba(148, 163, 184, 0.14);
       background: rgba(54, 67, 91, 0.50);
+    }
+
+    :root[data-theme="dark"] .experience-feedback-chip {
+      border-color: rgba(148, 163, 184, 0.16);
+      background: rgba(60, 74, 99, 0.68);
+      color: #bfdbfe;
     }
 
     :root[data-theme="dark"] .project-talk {
       border-color: rgba(96, 165, 250, 0.28);
       color: #bfdbfe;
       background: rgba(58, 72, 98, 0.82);
+    }
+
+    :root[data-theme="dark"] .project-history {
+      border-color: rgba(167, 139, 250, 0.24);
+      color: #ddd6fe;
+      background: rgba(58, 72, 98, 0.82);
+    }
+
+    :root[data-theme="dark"] .history-filter {
+      border-color: rgba(148, 163, 184, 0.16);
+      background: rgba(60, 74, 99, 0.68);
+      color: #bfdbfe;
     }
 
     :root[data-theme="dark"] .project-exit {
@@ -807,16 +1087,17 @@
       min-width: 0;
       position: relative;
       border: 1px solid rgba(37, 99, 235, 0.12);
-      border-radius: 18px;
-      padding: 11px 15px;
-      line-height: 1.62;
+      border-radius: 20px;
+      padding: 13px 16px;
+      font-family: var(--font-chat);
+      line-height: 1.68;
       white-space: normal;
       overflow-wrap: anywhere;
       overflow-x: hidden;
       align-self: start;
       box-sizing: border-box;
       box-shadow:
-        0 8px 20px rgba(15, 23, 42, 0.07),
+        0 10px 26px rgba(15, 23, 42, 0.075),
         inset 0 1px 0 rgba(255, 255, 255, 0.86);
     }
 
@@ -826,8 +1107,10 @@
       min-width: 0;
       overflow-wrap: anywhere;
       word-break: break-word;
-      font-size: 14.5px;
-      letter-spacing: 0.005em;
+      font-size: 15px;
+      font-weight: 450;
+      letter-spacing: 0.003em;
+      text-wrap: pretty;
     }
 
     .message-meta {
@@ -873,11 +1156,11 @@
     }
 
     .message-agent {
-      margin: 0 0 5px 2px;
+      margin: 0 0 7px 2px;
       color: var(--muted);
-      font-size: 11px;
-      font-weight: 850;
-      letter-spacing: 0.04em;
+      font-size: 10.5px;
+      font-weight: 900;
+      letter-spacing: 0.075em;
       text-transform: uppercase;
     }
 
@@ -886,7 +1169,7 @@
     }
 
     .message-body p {
-      margin: 0 0 0.72em;
+      margin: 0 0 0.82em;
       max-width: 100%;
       overflow-wrap: anywhere;
       word-break: break-word;
@@ -906,14 +1189,14 @@
     .message-body h4 {
       margin: 0.92em 0 0.42em;
       color: var(--text);
-      line-height: 1.28;
-      font-weight: 800;
-      letter-spacing: -0.01em;
+      line-height: 1.24;
+      font-weight: 850;
+      letter-spacing: -0.018em;
     }
 
-    .message-body h1 { font-size: 21px; }
-    .message-body h2 { font-size: 18px; }
-    .message-body h3 { font-size: 16px; }
+    .message-body h1 { font-size: 22px; }
+    .message-body h2 { font-size: 18.5px; }
+    .message-body h3 { font-size: 16.5px; }
     .message-body h4 {
       font-size: 14px;
       color: var(--muted);
@@ -1111,20 +1394,30 @@
         linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 251, 255, 0.94));
     }
 
-    .message.assistant.streaming::after {
-      content: "🤖 机器人思考中...";
-      display: inline-flex;
+    .thinking-dock {
+      position: sticky;
+      bottom: 8px;
+      z-index: 5;
+      display: none;
+      justify-self: start;
       align-items: center;
-      margin: 4px 0 0 6px;
+      width: fit-content;
+      margin: 0 0 8px 14px;
       border: 1px solid rgba(37, 99, 235, 0.16);
       border-radius: 999px;
-      padding: 2px 8px;
+      padding: 4px 10px;
       color: var(--accent);
-      background: rgba(37, 99, 235, 0.07);
+      background: rgba(255, 255, 255, 0.92);
       font-size: 12px;
-      font-weight: 800;
-      vertical-align: 0.08em;
+      font-weight: 850;
+      box-shadow: 0 10px 24px rgba(37, 99, 235, 0.10);
+      backdrop-filter: blur(10px);
       animation: thinking-pulse 1.2s ease-in-out infinite;
+    }
+
+    .thinking-dock.show {
+      align-items: center;
+      display: inline-flex;
     }
 
     @keyframes thinking-pulse {
@@ -1194,6 +1487,13 @@
       border-color: rgba(14, 165, 233, 0.22);
       background:
         linear-gradient(180deg, rgba(240, 249, 255, 0.92), rgba(239, 246, 255, 0.72));
+    }
+
+    .activity-card.thinking .activity-summary {
+      max-height: 4.6em;
+      overflow-y: auto;
+      padding-right: 4px;
+      scrollbar-width: thin;
     }
 
     .activity-card.subagent {
@@ -1381,6 +1681,46 @@
       font-size: 0.9em;
     }
 
+    .path-chip {
+      display: inline-flex;
+      max-width: min(100%, 680px);
+      align-items: baseline;
+      vertical-align: -0.14em;
+      border: 1px solid rgba(37, 99, 235, 0.16);
+      border-radius: 8px;
+      padding: 0.08em 0.4em;
+      background: rgba(37, 99, 235, 0.06);
+      color: #1e3a8a;
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      line-height: 1.45;
+      white-space: nowrap;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+
+    .path-chip-dir {
+      min-width: 1.8em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #64748b;
+    }
+
+    .path-chip-base {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: inherit;
+      font-weight: 700;
+    }
+
+    .modal-kv-value .path-chip {
+      width: 100%;
+      max-width: 100%;
+      margin-top: 2px;
+    }
+
     .message pre code {
       border: none;
       padding: 0;
@@ -1404,6 +1744,16 @@
       color: #dbeafe;
       border-color: rgba(148, 163, 184, 0.16);
       background: rgba(54, 67, 91, 0.52);
+    }
+
+    :root[data-theme="dark"] .path-chip {
+      color: #dbeafe;
+      border-color: rgba(148, 163, 184, 0.18);
+      background: rgba(54, 67, 91, 0.52);
+    }
+
+    :root[data-theme="dark"] .path-chip-dir {
+      color: #94a3b8;
     }
 
     :root[data-theme="dark"] .message-body blockquote {
@@ -1713,6 +2063,10 @@
         max-height: 360px;
       }
 
+      body.has-project .project-bone {
+        max-height: 180px;
+      }
+
       body.has-project main {
         height: auto;
         min-height: 680px;
@@ -1757,7 +2111,22 @@
           <h2>Agent Chat</h2>
         </div>
         <div class="head-actions">
-          <button class="small" id="clear" type="button">Clear Chat</button>
+          <button class="small accent" id="project-start" type="button">
+            <span class="button-icon" aria-hidden="true">＋</span>
+            Start Project
+          </button>
+          <button class="small" id="session-new" type="button">
+            <span class="button-icon" aria-hidden="true">＋</span>
+            New Session
+          </button>
+          <button class="small" id="session-switch" type="button">
+            <span class="button-icon" aria-hidden="true">⇄</span>
+            Switch Session
+          </button>
+          <button class="small" id="clear" type="button">
+            <span class="button-icon" aria-hidden="true">↯</span>
+            Compress Chat
+          </button>
         </div>
       </div>
 
@@ -1770,6 +2139,7 @@
 
       <div class="messages-wrap">
         <div class="messages" id="messages"></div>
+        <div class="thinking-dock" id="thinking-dock">🤖 机器人思考中...</div>
         <button class="scroll-bottom" id="scroll-bottom" type="button" aria-label="Scroll to latest message">↓</button>
       </div>
 
@@ -1781,6 +2151,42 @@
   </main>
 
   <div class="toast" id="toast"></div>
+
+  <div class="modal-backdrop" id="session-switch-modal" role="dialog" aria-modal="true" aria-labelledby="session-switch-title">
+    <section class="project-exit-modal project-history-modal">
+      <div>
+        <h2 class="modal-title" id="session-switch-title">Switch Hermes Session</h2>
+        <p class="modal-subtitle">Choose an existing Hermes session. The local chat view will reset, but the selected Hermes session context remains active.</p>
+      </div>
+      <div class="project-history-body" id="session-switch-body"></div>
+      <div class="modal-actions">
+        <button id="session-switch-close" type="button">Close</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="project-start-modal" role="dialog" aria-modal="true" aria-labelledby="project-start-title">
+    <section class="project-exit-modal">
+      <h2 class="modal-title" id="project-start-title">Start New Project</h2>
+      <p class="modal-subtitle">Name the project and describe the goal. VAOForce will ask Hermes to create a ProjectMgr project and enter the project workflow.</p>
+      <div class="modal-field">
+        <label for="project-start-name">Project Name</label>
+        <input id="project-start-name" type="text" placeholder="例如：vLLM kernel optimization" autocomplete="off" />
+      </div>
+      <div class="modal-field">
+        <label for="project-start-code">Project Code</label>
+        <input id="project-start-code" type="text" placeholder="例如：VLLM-KERNEL" autocomplete="off" />
+      </div>
+      <div class="modal-field">
+        <label for="project-start-goal">Project Goal</label>
+        <textarea id="project-start-goal" placeholder="例如：profile vLLM trace, find hotspot op, extract replay workspace, generate and optimize a candidate kernel."></textarea>
+      </div>
+      <div class="modal-actions">
+        <button id="project-start-cancel" type="button">Cancel</button>
+        <button class="primary" id="project-start-confirm" type="button">Start Project</button>
+      </div>
+    </section>
+  </div>
 
   <div class="modal-backdrop" id="project-exit-modal" role="dialog" aria-modal="true" aria-labelledby="project-exit-title">
     <section class="project-exit-modal">
@@ -1802,9 +2208,22 @@
     </section>
   </div>
 
+  <div class="modal-backdrop" id="project-history-modal" role="dialog" aria-modal="true" aria-labelledby="project-history-title">
+    <section class="project-exit-modal project-history-modal">
+      <div>
+        <h2 class="modal-title" id="project-history-title">Project History</h2>
+        <p class="modal-subtitle">Full project progress and tool event history.</p>
+      </div>
+      <div class="project-history-body" id="project-history-body"></div>
+      <div class="modal-actions">
+        <button class="primary" id="project-history-close" type="button">Close</button>
+      </div>
+    </section>
+  </div>
+
   <div class="modal-backdrop" id="manager-message-modal" role="dialog" aria-modal="true" aria-labelledby="manager-message-title">
     <section class="project-exit-modal">
-      <h2 class="modal-title" id="manager-message-title">Confirm ProjectMgr Experience</h2>
+      <h2 class="modal-title" id="manager-message-title">Talk to ProjectMgr</h2>
       <p class="modal-subtitle">
         This message will be archived directly as ProjectMgr experience. It may be reused later in this project and other projects, then validated by future outcomes.
       </p>
@@ -1822,64 +2241,118 @@
     </section>
   </div>
 
+  <div class="modal-backdrop" id="experience-feedback-modal" role="dialog" aria-modal="true" aria-labelledby="experience-feedback-title">
+    <section class="project-exit-modal">
+      <h2 class="modal-title" id="experience-feedback-title">Rate ProjectMgr Experience</h2>
+      <p class="modal-subtitle">ProjectMgr used the experience below. Tell it whether this lesson helped so future projects can reuse or avoid it.</p>
+      <div class="experience-feedback-card">
+        <div class="project-eyebrow">
+          <span>Experience Being Rated</span>
+          <span class="project-code" id="experience-feedback-id"></span>
+        </div>
+        <h3 class="project-title" id="experience-feedback-name"></h3>
+        <div class="experience-feedback-meta" id="experience-feedback-meta"></div>
+        <div class="experience-feedback-text" id="experience-feedback-summary"></div>
+      </div>
+      <div class="rating-toggle" aria-label="Experience rating">
+        <button class="rating-choice selected-positive" id="experience-rating-positive" type="button">Helpful</button>
+        <button class="rating-choice" id="experience-rating-negative" type="button">Not helpful</button>
+      </div>
+      <div class="modal-field">
+        <label for="experience-score">Score</label>
+        <div class="score-row">
+          <input id="experience-score" type="range" min="1" max="10" value="8" />
+          <span class="score-badge" id="experience-score-value">8</span>
+        </div>
+      </div>
+      <div class="modal-field">
+        <label for="experience-feedback-text">Optional feedback</label>
+        <textarea id="experience-feedback-text" placeholder="What should ProjectMgr remember about this experience?"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button id="experience-feedback-cancel" type="button">Skip</button>
+        <button class="primary" id="experience-feedback-submit" type="button">Submit Rating</button>
+      </div>
+    </section>
+  </div>
+
   <script>
     const messagesEl = document.getElementById("messages");
+    const thinkingDockEl = document.getElementById("thinking-dock");
     const inputEl = document.getElementById("input");
     const sendEl = document.getElementById("send");
     const toastEl = document.getElementById("toast");
     const themeButton = document.getElementById("btn-theme");
     const scrollBottomButton = document.getElementById("scroll-bottom");
     const projectStripEl = document.getElementById("project-strip");
+    const sessionNewButtonEl = document.getElementById("session-new");
+    const sessionSwitchButtonEl = document.getElementById("session-switch");
+    const sessionSwitchModalEl = document.getElementById("session-switch-modal");
+    const sessionSwitchBodyEl = document.getElementById("session-switch-body");
+    const sessionSwitchCloseEl = document.getElementById("session-switch-close");
+    const projectStartButtonEl = document.getElementById("project-start");
+    const projectStartModalEl = document.getElementById("project-start-modal");
+    const projectStartNameEl = document.getElementById("project-start-name");
+    const projectStartCodeEl = document.getElementById("project-start-code");
+    const projectStartGoalEl = document.getElementById("project-start-goal");
+    const projectStartCancelEl = document.getElementById("project-start-cancel");
+    const projectStartConfirmEl = document.getElementById("project-start-confirm");
     const projectExitModalEl = document.getElementById("project-exit-modal");
     const projectExitCardEl = document.getElementById("project-exit-card");
     const projectExitNoteEl = document.getElementById("project-exit-note");
     const projectManagerMessageEl = document.getElementById("project-manager-message");
     const projectExitCancelEl = document.getElementById("project-exit-cancel");
     const projectExitConfirmEl = document.getElementById("project-exit-confirm");
+    const projectHistoryModalEl = document.getElementById("project-history-modal");
+    const projectHistoryBodyEl = document.getElementById("project-history-body");
+    const projectHistoryCloseEl = document.getElementById("project-history-close");
     const managerMessageModalEl = document.getElementById("manager-message-modal");
     const managerMessageInputEl = document.getElementById("manager-message-input");
     const managerMessageCodeEl = document.getElementById("manager-message-code");
     const managerMessageCancelEl = document.getElementById("manager-message-cancel");
     const managerMessageConfirmEl = document.getElementById("manager-message-confirm");
+    const experienceFeedbackModalEl = document.getElementById("experience-feedback-modal");
+    const experienceFeedbackIdEl = document.getElementById("experience-feedback-id");
+    const experienceFeedbackNameEl = document.getElementById("experience-feedback-name");
+    const experienceFeedbackMetaEl = document.getElementById("experience-feedback-meta");
+    const experienceFeedbackSummaryEl = document.getElementById("experience-feedback-summary");
+    const experienceRatingPositiveEl = document.getElementById("experience-rating-positive");
+    const experienceRatingNegativeEl = document.getElementById("experience-rating-negative");
+    const experienceScoreEl = document.getElementById("experience-score");
+    const experienceScoreValueEl = document.getElementById("experience-score-value");
+    const experienceFeedbackTextEl = document.getElementById("experience-feedback-text");
+    const experienceFeedbackCancelEl = document.getElementById("experience-feedback-cancel");
+    const experienceFeedbackSubmitEl = document.getElementById("experience-feedback-submit");
     const STORAGE_KEY = "vaoforce-agent-chat-history";
     const PENDING_REQUEST_KEY = "vaoforce-agent-pending-request";
     const THEME_KEY = "vaoforce-theme";
     const CONFIRMATION_STATE_KEY = "vaoforce-confirmation-states";
     const HERMES_SESSION_KEY = "vaoforce-hermes-session-id";
+    const HERMES_DIRECT_API_ROOT = "http://127.0.0.1:8642";
+    const HERMES_DIRECT_API_KEY = "local-dev-secret";
     const TOOL_MIN_RUNNING_MS = 800;
-    const CONFIRMATION_INSTRUCTION = `When an available tool requires explicit user confirmation before execution, do not call that tool immediately. First show the user the full final parameters and include exactly one fenced confirmation block using this format:
+    const SYSTEM_PROMPT_MAX_CHARS = 2600;
+    const EXPERIENCE_RECALL_MAX_CHARS = 520;
+    const CONFIRMATION_INSTRUCTION = `VAOForce compact rules:
+- For confirmation-only tools, first show one \`vaoforce-confirmation\` block. After approval call the tool with confirmed=true and matching confirmation_summary.
+- A natural-language sentence like "请确认" or "确认后会执行 tool" is NOT enough. The UI only shows buttons when the exact fenced \`vaoforce-confirmation\` JSON block is present.
+- If you ask for confirmation to run any tool, include exactly one valid \`vaoforce-confirmation\` block in the same assistant message and do not call the tool yet.
+- Use cached ProjectMgr summary first; call ProjectMgr details only when needed. Record only phase-level progress; UI auto-audits generic tool calls.
+- Before multi-tool work, show a short visible plan. Do not reveal private chain-of-thought.
+- Prefer returned report_path/markdown_report over raw log searches. Use eager mode for vLLM op signature/replay capture.
+- Use /app/vllm for tinyUtil vLLM source installs. On close_project success, present markdown_report and report_path.
+
+Confirmation block:
 
 \`\`\`vaoforce-confirmation
 {
   "title": "Confirm execution",
   "tool_name": "tool_name_here",
   "summary": "Complete human-readable confirmation summary.",
-  "parameters": {
-    "all": "final tool parameters except confirmed/confirmation_summary"
-  }
+  "parameters": {"all": "final tool parameters except confirmed/confirmation_summary"}
 }
 \`\`\`
-
-The VAOForce chat UI will render this as a confirmation card. When the user clicks Confirm, they will send a VAOFORCE_CONFIRM_EXECUTION message. Only then call the tool with confirmed=true and confirmation_summary set to the confirmed summary.
-
-For ProjectMgr.create_project, always use this confirmation flow. Ask the user for a project name/code when they want one; if they do not provide one, omit code/title and let ProjectMgr generate a random project code.
-
-ProjectMgr discipline:
-- The frontend injects the current ProjectMgr summary when a project is active. Use that summary first; do not call ProjectMgr.get_project_progress_card by default.
-- Call ProjectMgr.get_project_progress_card only when the user asks about project progress/history, before changing project state, when a task depends on artifact paths missing from the summary, or after an important state change invalidates the summary. Never call it before every tool.
-- Record meaningful new project progress with ProjectMgr.record_project_step only for phase-level milestones, starts, completions, failures, and decisions. Do not record every search/read/poll as a project step.
-- Generic tool calls are automatically audited into project tool_events by the UI. Do not manually record tool_events.
-- For profiling completion, present the generated Markdown report first. Do not repeatedly search files or convert raw logs if a report_path/markdown_report is already returned.
-- Recall ProjectMgr experience at user-message start only. Do not recall experience again for every tool event.
-- When showing shell, docker, Python, or configuration commands to the user, always wrap them in fenced Markdown code blocks with an appropriate language tag like bash or python. Do not leave executable commands as plain prose.
-- When using tinyUtil.install_vllm_from_source_in_container, use source_dir /app/vllm. Do not place vLLM source under /app/VAOForce/workdir; that mount is for project logs and artifacts.
-- A project without a final summary/report can be restarted with ProjectMgr.restart_project after user confirmation.
-- When closing a project from the UI, preserve the user's project note and message_to_project_manager in ProjectMgr.close_project. ProjectMgr archives those messages for future validation.
-- After ProjectMgr.close_project succeeds, present the returned markdown_report to the user directly. Do not only mention the report_path.
-- ProjectMgr.close_project also auto-consolidates reusable project lessons into consolidated_experiences. These experiences are recallable and can be rated when used later.
-- The user can also send ProjectMgr direct notes with ProjectMgr.speak_to_project_manager; archive them for later validation.
-- ProjectMgr has an experience database and level system. Use ProjectMgr.use_project_experience when prior lessons may help, then respect user feedback: good feedback rewards XP, bad feedback removes that experience and adds an avoid record.
-- Current levels: L1 Apprentice PM, L2 Project Coordinator, L3 Optimization PM, L4 Senior Optimization PM, L5 Principal Project Strategist. Higher levels come from useful, user-approved experiences.`;
+`;
 
     let messages = loadMessages();
     let confirmationRequests = new Map();
@@ -1887,20 +2360,41 @@ ProjectMgr discipline:
     let streamingRenderTimer = null;
     let streamingRenderQueue = "";
     let streamingRenderedContent = "";
+    let streamingSegmentContent = "";
     let streamingDrainResolvers = [];
+    let persistMessagesTimer = null;
+    let messageIdSequence = 0;
+    let currentTurnId = null;
+    let currentStreamingAssistantMessageId = null;
     let pageIsUnloading = false;
     let activeToolActivities = new Map();
     let genericEventCount = 0;
     let currentTurnStartedAt = null;
+    let currentTurnUserText = "";
     let currentTurnUsage = null;
     let currentTurnToolDurations = [];
-    let currentTurnToolDurationKeys = new Set();
+    let currentTurnToolDurationsByKey = new Map();
+    let currentTurnThinkingDurations = [];
+    let currentThinkingStartedAt = null;
+    let activeThinkingActivityMessageId = null;
+    let currentRunId = null;
+    let currentStreamAbortController = null;
+    let stopRequested = false;
     let currentActiveProject = null;
+    let currentProjectHistory = null;
+    let currentProjectHistoryFilter = "all";
+    let isSending = false;
     let pendingManagerMessage = null;
+    let pendingProjectStartPrompt = null;
+    let projectStartSuggested = false;
+    let pendingExperienceFeedback = null;
+    const seenExperienceFeedbackUsageIds = new Set();
     let recalledExperiencePrompt = "";
     let lastToolActivityKeyByName = new Map();
     let toolNameByCallId = new Map();
     let confirmedToolSteps = new Map();
+    const FRONTEND_BUILD_ID = "turn-delta-dedupe-20260722-0951";
+    console.info(`[VAOForce UI] ${FRONTEND_BUILD_ID}`);
     const SELF_RECORDING_PROJECT_TOOLS = new Set([
       "install_vllm_from_source_in_container",
       "poll_vllm_source_install",
@@ -1910,6 +2404,16 @@ ProjectMgr discipline:
       "poll_docker_image_pull",
       "vllm_torch_profiling",
       "poll_torch_profiling_job",
+    ]);
+    const ASYNC_START_TOOL_STATUS = new Map([
+      ["capture_vllm_op_signature", "running"],
+      ["capture_vllm_op_replay_fixture", "running"],
+      ["bench_serve_vllm", "running"],
+      ["start_vllm_sweep", "running"],
+      ["vllm_torch_profiling", "running"],
+      ["install_vllm_from_source_in_container", "running"],
+      ["uninstall_vllm_in_container", "running"],
+      ["pull_docker_image", "running"],
     ]);
 
     function formatElapsed(ms) {
@@ -1924,7 +2428,15 @@ ProjectMgr discipline:
 
     function summarizeToolDurations(durations) {
       if (!Array.isArray(durations) || !durations.length) return "";
-      return durations
+      const byName = new Map();
+      durations.forEach((item) => {
+        const name = String(item?.name || "tool");
+        const durationMs = Number(item?.duration_ms);
+        if (!Number.isFinite(durationMs) || durationMs < 0) return;
+        byName.set(name, (byName.get(name) || 0) + durationMs);
+      });
+      return Array.from(byName.entries())
+        .map(([name, durationMs]) => ({ name, duration_ms: durationMs }))
         .map((item) => `${item.name} ${formatElapsed(item.duration_ms)}`)
         .join(", ");
     }
@@ -1963,15 +2475,28 @@ ProjectMgr discipline:
     }
 
     function recordToolDuration(key, name, durationMs) {
-      if (!Number.isFinite(durationMs) || durationMs < 0 || currentTurnToolDurationKeys.has(key)) return;
-      currentTurnToolDurationKeys.add(key);
-      currentTurnToolDurations.push({ name, duration_ms: durationMs });
+      if (!Number.isFinite(durationMs) || durationMs < 0) return;
+      const normalizedKey = String(key || `${name || "tool"}-${currentTurnToolDurations.length}`);
+      const existing = currentTurnToolDurationsByKey.get(normalizedKey);
+      const entry = {
+        name: name || existing?.name || "tool",
+        // Tool completion events can first arrive with a partial/early duration
+        // and later update the same activity card with the final wall time.
+        duration_ms: existing ? Math.max(existing.duration_ms || 0, durationMs) : durationMs,
+      };
+      currentTurnToolDurationsByKey.set(normalizedKey, entry);
+      currentTurnToolDurations = Array.from(currentTurnToolDurationsByKey.values());
     }
 
     function withElapsedChip(chips, durationMs) {
       const normalized = Array.isArray(chips) ? chips.filter(Boolean) : [];
       if (Number.isFinite(durationMs)) normalized.push(`耗时 ${formatElapsed(durationMs)}`);
       return normalized;
+    }
+
+    function totalDurationMs(items) {
+      if (!Array.isArray(items)) return 0;
+      return items.reduce((sum, item) => sum + (Number.isFinite(item?.duration_ms) ? item.duration_ms : 0), 0);
     }
 
     function newHermesSessionId() {
@@ -1986,6 +2511,181 @@ ProjectMgr discipline:
         localStorage.setItem(HERMES_SESSION_KEY, sessionId);
       }
       return sessionId;
+    }
+
+    function resetLocalChatForSession(sessionId, label = "Hermes session") {
+      localStorage.setItem(HERMES_SESSION_KEY, sessionId);
+      messages = [{
+        role: "assistant",
+        content: `${label} active: \`${sessionId}\``,
+        agentName: "System",
+      }];
+      confirmationStates = {};
+      saveConfirmationStates();
+      clearPendingRequest();
+      saveMessages();
+      renderMessages();
+      scrollToBottomSoon();
+    }
+
+    async function createHermesSession() {
+      const sessionId = newHermesSessionId();
+      const response = await fetch("/api/session/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session_id: sessionId,
+          title: `VAOForce Web Chat ${new Date().toLocaleString()}`,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (response.status === 404) {
+        try {
+          const directResponse = await fetch(`${HERMES_DIRECT_API_ROOT}/api/sessions`, {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${HERMES_DIRECT_API_KEY}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              id: sessionId,
+              title: `VAOForce Web Chat ${new Date().toLocaleString()}`,
+              model: "hermes-agent",
+            }),
+          });
+          await directResponse.json().catch(() => ({}));
+          if (!directResponse.ok && directResponse.status !== 409) {
+            resetLocalChatForSession(sessionId, "New local Hermes session");
+            showToast("Backend restart needed; using a new local session id");
+            return sessionId;
+          }
+          resetLocalChatForSession(sessionId, "New Hermes session");
+          return sessionId;
+        } catch {
+          resetLocalChatForSession(sessionId, "New local Hermes session");
+          showToast("Backend restart needed; using a new local session id");
+          return sessionId;
+        }
+      }
+      if (!response.ok || payload.success === false) {
+        resetLocalChatForSession(sessionId, "New local Hermes session");
+        showToast("Backend restart needed; using a new local session id");
+        return sessionId;
+      }
+      resetLocalChatForSession(payload.session_id || sessionId, "New Hermes session");
+      return payload.session_id || sessionId;
+    }
+
+    function normalizeHermesSessions(payload) {
+      const raw = Array.isArray(payload?.sessions)
+        ? payload.sessions
+        : Array.isArray(payload?.data)
+          ? payload.data
+          : Array.isArray(payload)
+            ? payload
+            : [];
+      return raw.map((item) => {
+        const session = item?.session || item;
+        const id = session?.id || session?.session_id || session?.key;
+        if (!id) return null;
+        return {
+          id: String(id),
+          title: session.title || session.name || session.summary || String(id),
+          updatedAt: session.updated_at || session.last_active_at || session.started_at || session.created_at || "",
+          source: session.source || session.platform || "",
+        };
+      }).filter(Boolean);
+    }
+
+    function textFromHermesMessageContent(content) {
+      if (typeof content === "string") return content;
+      if (Array.isArray(content)) {
+        return content.map((part) => {
+          if (typeof part === "string") return part;
+          if (!part || typeof part !== "object") return "";
+          return part.text || part.content || part.value || "";
+        }).filter(Boolean).join("");
+      }
+      if (content && typeof content === "object") {
+        return content.text || content.content || content.value || safeStringify(content);
+      }
+      return "";
+    }
+
+    function normalizeHermesHistoryMessages(payload, limit = 20) {
+      const response = payload?.response || payload;
+      const raw = Array.isArray(response?.messages)
+        ? response.messages
+        : Array.isArray(response?.items)
+          ? response.items
+          : Array.isArray(response?.data)
+            ? response.data
+            : Array.isArray(response)
+              ? response
+              : Array.isArray(response?.session?.messages)
+                ? response.session.messages
+                : [];
+      return raw.map((item) => {
+        const message = item?.message || item;
+        const role = String(message?.role || message?.author?.role || "").toLowerCase();
+        const normalizedRole = role === "assistant" || role === "agent"
+          ? "assistant"
+          : role === "user" || role === "human"
+            ? "user"
+            : "";
+        if (!normalizedRole) return null;
+        const content = textFromHermesMessageContent(
+          message.content ?? message.text ?? message.output_text ?? message.value,
+        ).trim();
+        if (!content) return null;
+        return {
+          id: createMessageId(`history-${normalizedRole}`),
+          role: normalizedRole,
+          content,
+          agentName: normalizedRole === "assistant" ? "Hermes" : undefined,
+        };
+      }).filter(Boolean).slice(-limit);
+    }
+
+    async function loadHermesSessions() {
+      const response = await fetch("/api/session/list", { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (response.status === 404) {
+        try {
+          const directResponse = await fetch(`${HERMES_DIRECT_API_ROOT}/api/sessions`, {
+            cache: "no-store",
+            headers: { "Authorization": `Bearer ${HERMES_DIRECT_API_KEY}` },
+          });
+          const directPayload = await directResponse.json().catch(() => ({}));
+          if (!directResponse.ok) throw new Error(directPayload.error?.message || directPayload.error || "direct Hermes request failed");
+          return normalizeHermesSessions(directPayload);
+        } catch (error) {
+          throw new Error("VAOForce backend needs restart for session list; direct Hermes fallback was blocked or failed.");
+        }
+      }
+      if (!response.ok) throw new Error(payload.error || "Failed to list Hermes sessions");
+      return normalizeHermesSessions(payload);
+    }
+
+    async function loadHermesSessionHistory(sessionId, limit = 20) {
+      const encodedSessionId = encodeURIComponent(sessionId);
+      const response = await fetch(`/api/session/history?session_id=${encodedSessionId}&limit=${limit}`, { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (response.status === 404) {
+        try {
+          const directResponse = await fetch(`${HERMES_DIRECT_API_ROOT}/api/sessions/${encodedSessionId}/messages?limit=${limit}`, {
+            cache: "no-store",
+            headers: { "Authorization": `Bearer ${HERMES_DIRECT_API_KEY}` },
+          });
+          const directPayload = await directResponse.json().catch(() => ({}));
+          if (!directResponse.ok) throw new Error(directPayload.error?.message || directPayload.error || "direct Hermes history request failed");
+          return normalizeHermesHistoryMessages(directPayload, limit);
+        } catch {
+          return [];
+        }
+      }
+      if (!response.ok || payload.success === false) return [];
+      return normalizeHermesHistoryMessages(payload, limit);
     }
 
     async function resetHermesSession() {
@@ -2004,6 +2704,27 @@ ProjectMgr discipline:
       const nextSessionId = newHermesSessionId();
       localStorage.setItem(HERMES_SESSION_KEY, nextSessionId);
       return nextSessionId;
+    }
+
+    async function compressHermesSession() {
+      const sessionId = getHermesSessionId();
+      const response = await fetch("/api/session/compress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.success === false) {
+        const message = payload.error
+          || payload.response?.error?.message
+          || payload.response?.error
+          || "Failed to compress Hermes session";
+        throw new Error(typeof message === "string" ? message : JSON.stringify(message));
+      }
+      if (payload.session_id && payload.session_id !== sessionId) {
+        localStorage.setItem(HERMES_SESSION_KEY, payload.session_id);
+      }
+      return payload;
     }
 
     function applyTheme(theme) {
@@ -2050,8 +2771,37 @@ ProjectMgr discipline:
 
     function normalizeStoredMessages(storedMessages) {
       if (!Array.isArray(storedMessages)) return [];
-      return storedMessages.map((message) => {
+      let recoveredInterruptedTurn = false;
+      const normalized = storedMessages.map((message) => {
         if (!message || typeof message !== "object") return message;
+        if (message.role === "assistant" && message.streaming) {
+          recoveredInterruptedTurn = true;
+          const content = String(message.content || "").trim();
+          return {
+            ...message,
+            streaming: false,
+            content: content && content !== "Thinking..." ? content : "Previous agent run was interrupted before returning text.",
+            agentName: message.agentName || "System",
+          };
+        }
+        if (message.role === "activity" && message.activity) {
+          const activity = { ...message.activity };
+          if (activity.kind === "thinking") {
+            const completed = Number.isFinite(Number(activity.durationMs)) || Boolean(activity.completedAtMs);
+            if (!completed) {
+              recoveredInterruptedTurn = true;
+              activity.kind = "status";
+              activity.badge = "interrupted";
+              activity.title = activity.title || "Agent thinking";
+              activity.summary = "Interrupted by refresh/navigation.";
+            }
+          } else if (activity.badge === "running" || activity.kind === "tool") {
+            recoveredInterruptedTurn = true;
+            activity.badge = activity.badge === "running" ? "interrupted" : activity.badge;
+            activity.summary = activity.summary || "Activity was interrupted by refresh/navigation.";
+          }
+          return { ...message, activity };
+        }
         if (message.role === "user" && typeof message.content === "string") {
           if (message.content.startsWith("VAOFORCE_CONFIRM_EXECUTION")) {
             return { ...message, displayContent: "确认执行" };
@@ -2071,14 +2821,30 @@ ProjectMgr discipline:
         }
         return message;
       });
+      if (recoveredInterruptedTurn) {
+        window.setTimeout(clearPendingRequest, 0);
+      }
+      return normalized;
     }
 
     function saveMessages() {
-      messages = normalizeStoredMessages(messages);
       const persisted = messages
-        .filter((message) => message.role !== "activity")
+        .map((message) => {
+          if (message.role !== "activity") return message;
+          const activity = message.activity || {};
+          const { details, ...rest } = activity;
+          return { ...message, activity: rest };
+        })
         .slice(-40);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
+    }
+
+    function persistMessagesSoon() {
+      if (persistMessagesTimer) return;
+      persistMessagesTimer = window.setTimeout(() => {
+        persistMessagesTimer = null;
+        saveMessages();
+      }, 250);
     }
 
     function escapeHtml(value) {
@@ -2088,6 +2854,56 @@ ProjectMgr discipline:
         .replaceAll(">", "&gt;")
         .replaceAll('"', "&quot;")
         .replaceAll("'", "&#039;");
+    }
+
+    function pathDisplayParts(path) {
+      const text = String(path || "");
+      const normalized = text.replace(/\/+$/, "") || text;
+      const slashIndex = normalized.lastIndexOf("/");
+      if (slashIndex <= 0) return { dir: "", base: normalized };
+      return {
+        dir: `${normalized.slice(0, slashIndex + 1)}`,
+        base: normalized.slice(slashIndex + 1) || "/",
+      };
+    }
+
+    function renderPathChip(path) {
+      const text = String(path || "");
+      if (!text) return "";
+      const { dir, base } = pathDisplayParts(text);
+      return `<span class="path-chip" title="${escapeHtml(text)}"><span class="path-chip-dir">${escapeHtml(dir)}</span><span class="path-chip-base">${escapeHtml(base)}</span></span>`;
+    }
+
+    function decoratePathTextSegment(segment) {
+      const pathPattern = /(^|[\s("'[{])((?:~\/|\/|\.{1,2}\/)[A-Za-z0-9._~@%+\-/=:]+)(?=$|[\s)"'\]},;!?])/g;
+      return String(segment).replace(pathPattern, (match, prefix, candidate) => {
+        if (prefix === ":" || candidate.startsWith("//") || candidate.length < 12) return match;
+        if (!candidate.includes("/")) return match;
+        return `${prefix}${renderPathChip(candidate)}`;
+      });
+    }
+
+    function decorateInlinePaths(html) {
+      const tagPattern = /<[^>]+>/g;
+      let cursor = 0;
+      let output = "";
+      let skipDepth = 0;
+      let match;
+      while ((match = tagPattern.exec(html)) !== null) {
+        const text = html.slice(cursor, match.index);
+        output += skipDepth ? text : decoratePathTextSegment(text);
+        const tag = match[0];
+        output += tag;
+        if (/^<(code|a)\b/i.test(tag)) {
+          skipDepth += 1;
+        } else if (/^<\/(code|a)>/i.test(tag)) {
+          skipDepth = Math.max(0, skipDepth - 1);
+        }
+        cursor = tagPattern.lastIndex;
+      }
+      const rest = html.slice(cursor);
+      output += skipDepth ? rest : decoratePathTextSegment(rest);
+      return output;
     }
 
     function projectStatusLabel(status) {
@@ -2120,11 +2936,10 @@ ProjectMgr discipline:
     }
 
     function renderProjectNodes(steps) {
-      const visibleSteps = visibleProjectSteps(steps);
-      const nodes = visibleSteps.length
-        ? visibleSteps
+      const nodes = Array.isArray(steps) && steps.length
+        ? steps
         : [{ title: "Project created", status: "in_progress" }];
-      return nodes.slice(-8).map((step) => {
+      return nodes.map((step) => {
         const status = step.status || "planned";
         return `
           <div class="project-node ${escapeHtml(status)}" title="${escapeHtml(step.summary || step.title || "")}">
@@ -2134,16 +2949,248 @@ ProjectMgr discipline:
       }).join("");
     }
 
+    function recentProjectSteps(project, limit = 6) {
+      const steps = Array.isArray(project?.steps) ? project.steps : [];
+      return (steps.length ? steps : [{ title: "Project created", status: "in_progress" }]).slice(-limit);
+    }
+
+    function renderProjectHistoryRecord(record, kind = "step") {
+      const status = kind === "tool_event" ? "tool_event" : (record.status || "planned");
+      const title = kind === "tool_event"
+        ? `${record.tool_name || "tool"} · ${record.status || "event"}`
+        : (record.title || record.step_id || "Project step");
+      const subtitle = kind === "tool_event"
+        ? `${record.recorded_at || ""}${record.duration_ms ? ` · ${formatElapsed(record.duration_ms)}` : ""}`
+        : `${projectStatusLabel(record.status)}${record.updated_at ? ` · ${formatProjectTime(record.updated_at)}` : ""}`;
+      const summary = record.summary || record.details || "";
+      return `
+        <div class="project-node ${escapeHtml(status)}" title="${escapeHtml(typeof summary === "string" ? summary : safeStringify(summary))}">
+          <div class="project-node-title">${escapeHtml(title)}</div>
+          <div class="project-node-status">${escapeHtml(subtitle)}</div>
+        </div>`;
+    }
+
+    function historyRecordStatus(record) {
+      const raw = String(record.status || "").toLowerCase();
+      if (raw === "completed" || raw === "done" || raw === "success") return "done";
+      if (raw === "in_progress" || raw === "started" || raw === "running") return "running";
+      if (raw === "blocked" || raw === "failed" || raw === "error") return "blocked";
+      if (raw === "cancelled" || raw === "canceled") return "blocked";
+      return raw || "unknown";
+    }
+
+    function historyRecordTime(record) {
+      return record.updated_at || record.recorded_at || record.created_at || "";
+    }
+
+    function historyToolEventStatus(event, completedEventIds) {
+      const raw = String(event.status || "").toLowerCase();
+      if (raw === "started" && completedEventIds.has(event.event_id)) return "closed_start";
+      return historyRecordStatus(event);
+    }
+
+    function mergedProjectHistoryRecords(project) {
+      const steps = Array.isArray(project.steps) ? project.steps : [];
+      const events = Array.isArray(project.tool_events) ? project.tool_events : [];
+      const completedEventIds = new Set(
+        events
+          .filter((event) => String(event.status || "").toLowerCase() === "completed")
+          .map((event) => event.event_id)
+          .filter(Boolean),
+      );
+      return [
+        ...steps.map((step) => ({ kind: "step", record: step, time: historyRecordTime(step), status: historyRecordStatus(step) })),
+        ...events.map((event) => ({
+          kind: "tool_event",
+          record: event,
+          time: historyRecordTime(event),
+          status: historyToolEventStatus(event, completedEventIds),
+        })),
+      ].sort((a, b) => String(a.time).localeCompare(String(b.time)));
+    }
+
+    function filteredProjectHistoryRecords(project, filter) {
+      const records = mergedProjectHistoryRecords(project);
+      if (filter === "all") return records;
+      if (filter === "tool") return records.filter((item) => item.kind === "tool_event");
+      if (filter === "progress") return records.filter((item) => item.kind === "step");
+      return records.filter((item) => item.status === filter);
+    }
+
+    function renderHistoryFilters(project, activeFilter) {
+      const records = mergedProjectHistoryRecords(project);
+      const counts = {
+        all: records.length,
+        progress: records.filter((item) => item.kind === "step").length,
+        tool: records.filter((item) => item.kind === "tool_event").length,
+        running: records.filter((item) => item.status === "running").length,
+        done: records.filter((item) => item.status === "done").length,
+        blocked: records.filter((item) => item.status === "blocked").length,
+      };
+      const filters = [
+        ["all", "All"],
+        ["progress", "Progress"],
+        ["tool", "Tool"],
+        ["running", "Running"],
+        ["done", "Done"],
+        ["blocked", "Blocked"],
+      ];
+      return `<div class="project-history-filters">${filters.map(([key, label]) => `
+        <button class="history-filter ${activeFilter === key ? "active" : ""}" type="button" data-history-filter="${key}">
+          ${label} ${counts[key] || 0}
+        </button>
+      `).join("")}</div>`;
+    }
+
+    function renderProjectHistory(project, filter = currentProjectHistoryFilter) {
+      if (!project) return;
+      const records = filteredProjectHistoryRecords(project, filter);
+      const historyArtifacts = [
+        ["Report", project.report_path],
+        ["Audit Log", project.audit_log_path],
+        ["Retrospective Input", project.retrospective_input_path],
+      ].filter(([, path]) => path);
+      projectHistoryBodyEl.innerHTML = `
+        <section class="project-history-section">
+          <div class="project-history-heading">
+            <span>Records</span>
+            <span class="project-count">${records.length} shown</span>
+          </div>
+          ${renderHistoryFilters(project, filter)}
+          <div class="project-history-list">
+            ${records.length ? records.map((item) => renderProjectHistoryRecord(item.record, item.kind)).join("") : `<div class="project-node planned"><div class="project-node-title">No records for this filter</div><div class="project-node-status">empty</div></div>`}
+          </div>
+        </section>
+        <section class="project-history-section">
+          <div class="project-history-heading">
+            <span>Artifacts</span>
+            <span class="project-count">${historyArtifacts.length} files</span>
+          </div>
+          <div class="modal-project-card">
+            ${historyArtifacts.length ? historyArtifacts.map(([label, path]) => `
+              <div class="modal-kv">
+                <div class="modal-kv-label">${escapeHtml(label)}</div>
+                <div class="modal-kv-value">${renderPathChip(path)}</div>
+              </div>
+            `).join("") : `<div class="modal-kv"><div class="modal-kv-label">No artifacts</div><div class="modal-kv-value">empty</div></div>`}
+          </div>
+        </section>`;
+    }
+
+    async function showProjectHistoryModal() {
+      if (!currentActiveProject) {
+        showToast("No active project");
+        return;
+      }
+      projectHistoryBodyEl.innerHTML = `
+        <section class="project-history-section">
+          <div class="project-node in_progress">
+            <div class="project-node-title">Loading full project history...</div>
+            <div class="project-node-status">fetching latest records</div>
+          </div>
+        </section>`;
+      projectHistoryModalEl.classList.add("show");
+      projectHistoryBodyEl.scrollTop = 0;
+      try {
+        const response = await fetch("/api/project/history", { cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok || payload.success === false) throw new Error(payload.error || "Failed to load project history");
+        currentActiveProject = payload.project || currentActiveProject;
+        currentProjectHistory = currentActiveProject;
+        currentProjectHistoryFilter = "all";
+        renderProjectHistory(currentProjectHistory);
+      } catch (error) {
+        showToast(error.message || "Failed to load project history");
+        currentProjectHistory = currentActiveProject;
+        currentProjectHistoryFilter = "all";
+        renderProjectHistory(currentProjectHistory);
+      }
+    }
+
+    function hideProjectHistoryModal() {
+      projectHistoryModalEl.classList.remove("show");
+    }
+
+    function hideSessionSwitchModal() {
+      sessionSwitchModalEl.classList.remove("show");
+    }
+
+    function renderSessionSwitchModal(sessions) {
+      const currentId = getHermesSessionId();
+      if (!sessions.length) {
+        sessionSwitchBodyEl.innerHTML = `<p class="modal-subtitle">No Hermes sessions found.</p>`;
+        return;
+      }
+      sessionSwitchBodyEl.innerHTML = `
+        <section class="project-history-section">
+          <div class="project-history-list">
+            ${sessions.map((session) => `
+              <button class="project-node ${session.id === currentId ? "in_progress" : "planned"}" type="button" data-switch-session="${escapeHtml(session.id)}" title="${escapeHtml(session.id)}">
+                <div class="project-node-title">${escapeHtml(session.title || session.id)}</div>
+                <div class="project-node-status">${escapeHtml(session.id === currentId ? "current" : "switch")}${session.updatedAt ? ` · ${escapeHtml(String(session.updatedAt))}` : ""}${session.source ? ` · ${escapeHtml(session.source)}` : ""}</div>
+              </button>
+            `).join("")}
+          </div>
+        </section>`;
+    }
+
+    async function showSessionSwitchModal() {
+      if (isSending) {
+        showToast("Agent is still working");
+        return;
+      }
+      sessionSwitchBodyEl.innerHTML = `<p class="modal-subtitle">Loading sessions...</p>`;
+      sessionSwitchModalEl.classList.add("show");
+      try {
+        renderSessionSwitchModal(await loadHermesSessions());
+      } catch (error) {
+        sessionSwitchBodyEl.innerHTML = `<p class="modal-subtitle">${escapeHtml(error.message || String(error))}</p>`;
+      }
+    }
+
+    async function switchHermesSession(sessionId) {
+      if (!sessionId || sessionId === getHermesSessionId()) {
+        hideSessionSwitchModal();
+        return;
+      }
+      resetLocalChatForSession(sessionId, "Switched Hermes session");
+      hideSessionSwitchModal();
+      showToast("Hermes session switched; loading recent history");
+      const historyMessages = await loadHermesSessionHistory(sessionId, 20);
+      if (historyMessages.length) {
+        messages = historyMessages;
+        confirmationStates = {};
+        saveConfirmationStates();
+        clearPendingRequest();
+        saveMessages();
+        renderMessages();
+        scrollToBottomSoon();
+        showToast(`Rendered latest ${historyMessages.length} messages`);
+      }
+    }
+
+    function updateProjectStartButton() {
+      const disabled = Boolean(currentActiveProject);
+      projectStartButtonEl.disabled = disabled;
+      projectStartButtonEl.title = disabled
+        ? "Exit the current project before starting a new one"
+        : "Start a new ProjectMgr project";
+    }
+
     function renderProjectStrip(project) {
       if (!project) {
         currentActiveProject = null;
         document.body.classList.remove("has-project");
         projectStripEl.innerHTML = "";
+        updateProjectStartButton();
         return;
       }
       currentActiveProject = project;
       document.body.classList.add("has-project");
+      updateProjectStartButton();
       const current = project.current_step;
+      const stepCount = Array.isArray(project.steps) ? project.steps.length : 0;
+      const recentSteps = recentProjectSteps(project);
       const currentText = current
         ? `${current.title || current.step_id || "Current step"} · ${projectStatusLabel(current.status)}`
         : "No step recorded yet";
@@ -2156,12 +3203,14 @@ ProjectMgr discipline:
           <h2 class="project-title">${escapeHtml(project.title || project.code || "VAOForce Project")}</h2>
           <p class="project-goal">${escapeHtml(project.goal || "")}</p>
           <p class="project-current">Current: ${escapeHtml(currentText)}</p>
+          <span class="project-count">${stepCount || 1} records · latest ${Math.min(6, stepCount || 1)} shown</span>
         </div>
         <div class="project-bone">
-          <div class="project-nodes">${renderProjectNodes(project.steps || [])}</div>
+          <div class="project-nodes">${renderProjectNodes(recentSteps)}</div>
         </div>
         <div class="project-actions">
-          <button class="project-talk" id="project-talk" type="button">Talk to Mgr</button>
+          <button class="project-history" id="project-history" type="button">Check Project History</button>
+          <button class="project-talk" id="project-talk" type="button">Talk to</button>
           <button class="project-exit" id="project-exit" type="button">Exit Project</button>
         </div>`;
     }
@@ -2201,9 +3250,205 @@ ProjectMgr discipline:
           </div>
           <div class="modal-kv">
             <div class="modal-kv-label">Workspace</div>
-            <div class="modal-kv-value">${escapeHtml(project.workspace || "")}</div>
+            <div class="modal-kv-value">${renderPathChip(project.workspace || "")}</div>
           </div>
         </div>`;
+    }
+
+    function titleCaseWords(value, maxWords = 6) {
+      const words = String(value || "")
+        .replace(/[^\p{L}\p{N}\s_-]+/gu, " ")
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, maxWords);
+      return words.map((word) => word.slice(0, 1).toUpperCase() + word.slice(1)).join(" ");
+    }
+
+    function projectCodeFromName(name) {
+      const asciiWords = String(name || "")
+        .normalize("NFKD")
+        .replace(/[^\w\s-]+/g, " ")
+        .split(/[\s_-]+/)
+        .filter(Boolean);
+      const code = asciiWords
+        .slice(0, 4)
+        .map((word) => word.slice(0, 8).toUpperCase())
+        .join("-");
+      return code || `PROJECT-${Date.now().toString(36).toUpperCase().slice(-5)}`;
+    }
+
+    function shortHash(value) {
+      let hash = 0;
+      const text = String(value || "");
+      for (let index = 0; index < text.length; index += 1) {
+        hash = ((hash << 5) - hash + text.charCodeAt(index)) | 0;
+      }
+      return Math.abs(hash).toString(36).toUpperCase().slice(0, 4).padStart(4, "0");
+    }
+
+    function inferProjectAction(text) {
+      const normalized = String(text || "").toLowerCase();
+      const actionRules = [
+        [/优化|调优|提速|加速|optimi[sz]e|tune|speed\s*up|improve/, "Optimize"],
+        [/修复|bug|报错|失败|不工作|fix|debug|repair|troubleshoot/, "Fix"],
+        [/实现|添加|新增|接入|开发|implement|add|build|create|integrate/, "Implement"],
+        [/扫描|审查|检查|验证|review|scan|audit|inspect|validate|verify/, "Review"],
+        [/分析|定位|profile|profiling|analy[sz]e|investigate|diagnose/, "Analyze"],
+        [/部署|安装|配置|切换|deploy|install|config|configure|switch/, "Configure"],
+        [/重构|整理|清理|refactor|cleanup|consolidate/, "Refactor"],
+      ];
+      return actionRules.find(([pattern]) => pattern.test(normalized))?.[1] || "Work On";
+    }
+
+    function inferProjectObjects(text) {
+      const source = String(text || "");
+      const normalized = source.toLowerCase();
+      const objects = [];
+      const add = (label) => {
+        if (label && !objects.includes(label)) objects.push(label);
+      };
+      const objectRules = [
+        [/rms[_\s-]?norm/, "RMS Norm"],
+        [/vllm\s*sweep|vllmsweep/, "vLLM Sweep"],
+        [/vllm/, "vLLM"],
+        [/hermes.*(frontend|ui|interface|界面)|前端.*hermes|hermes.*前端/, "Hermes Frontend"],
+        [/frontend|前端|ui|interface|界面/, "Frontend"],
+        [/backend|后端|server|api/, "Backend"],
+        [/kernel|hip|triton|算子|operator/, "Kernel"],
+        [/rocprof|att|thread[-\s]?trace|pmc/, "Profiling"],
+        [/docker|container|容器/, "Docker"],
+        [/proxy|model|模型|llm/, "Model Proxy"],
+        [/skill|skills/, "Skills"],
+        [/plugin|plugins/, "Plugins"],
+        [/install|安装|bootstrap|config|配置/, "Install Flow"],
+      ];
+      objectRules.forEach(([pattern, label]) => {
+        if (pattern.test(normalized)) add(label);
+      });
+      const codeLikeMatches = source.match(/\b[A-Za-z][A-Za-z0-9_./-]{2,}\b/g) || [];
+      codeLikeMatches
+        .filter((word) => !/^(please|can|you|the|and|then|with|for|this|that|true|false)$/i.test(word))
+        .slice(0, 2)
+        .forEach((word) => {
+          if (!objects.some((item) => item.toLowerCase() === word.toLowerCase())) {
+            add(word.replace(/[_-]+/g, " "));
+          }
+        });
+      return objects.slice(0, 3);
+    }
+
+    function projectCodeFromIntent(action, objects, prompt) {
+      const words = [action, ...objects]
+        .join(" ")
+        .normalize("NFKD")
+        .replace(/[^\w\s-]+/g, " ")
+        .split(/[\s_-]+/)
+        .filter(Boolean)
+        .filter((word) => !/^(work|on|the|and|flow|workflow)$/i.test(word))
+        .slice(0, 3)
+        .map((word) => word.slice(0, 8).toUpperCase());
+      const base = words.length ? words.join("-") : "PROJECT";
+      return `${base}-${shortHash(prompt)}`;
+    }
+
+    function inferProjectInfoFromPrompt(prompt) {
+      const text = String(prompt || "").trim();
+      const compact = text.replace(/\s+/g, " ");
+      const withoutLead = compact
+        .replace(/^(please|帮我|请|麻烦|can you|could you|我要|我想|let'?s)\s+/i, "")
+        .replace(/[。.!?？]+$/g, "")
+        .trim();
+      const goal = text.length > 1200 ? `${text.slice(0, 1197)}...` : text;
+      const action = inferProjectAction(withoutLead);
+      const objects = inferProjectObjects(withoutLead);
+      const name = objects.length
+        ? `${action} ${objects.join(" ")}`
+        : titleCaseWords(withoutLead, 6) || "VAOForce Task";
+      return { name, code: projectCodeFromIntent(action, objects, text), goal };
+    }
+
+    function looksLikeComplexTask(prompt) {
+      const text = String(prompt || "").trim();
+      if (text.length < 24) return false;
+      if (/^(hi|hello|thanks|谢谢|好的|ok|yes|no)$/i.test(text)) return false;
+      const signals = [
+        /实现|设计|重构|优化|调优|排查|扫描|审查|验证|集成|部署|迁移|修复|分析|profil|benchmark|sweep|kernel|operator|算子|frontend|backend|plugin|workflow|project/i,
+        /先.*再|然后|最后|同时|整体|完整|端到端|流程|方案|计划/,
+        /\b(and|then|also|finally|overall|end-to-end|workflow|multiple)\b/i,
+      ];
+      const signalCount = signals.filter((pattern) => pattern.test(text)).length;
+      const listLike = /(^|\n)\s*(?:[-*]|\d+\.)\s+/.test(text);
+      const manyClauses = (text.match(/[，,;；。.\n]/g) || []).length >= 3;
+      const strongDomainTask = signalCount >= 1 && /vllm|docker|rocm|kernel|operator|算子|profil|benchmark|frontend|backend|plugin|项目/i.test(text);
+      return signalCount >= 2 || listLike || (text.length > 120 && manyClauses) || (text.length > 40 && strongDomainTask);
+    }
+
+    function showStartProjectModal(prefill = {}) {
+      pendingProjectStartPrompt = prefill.initialPrompt || null;
+      projectStartNameEl.value = prefill.name || "";
+      projectStartCodeEl.value = prefill.code || (prefill.name ? projectCodeFromName(prefill.name) : "");
+      projectStartGoalEl.value = prefill.goal || "";
+      projectStartCancelEl.textContent = prefill.suggested ? "Continue Without Project" : "Cancel";
+      projectStartConfirmEl.textContent = prefill.suggested ? "Confirm & Start Project" : "Start Project";
+      projectStartModalEl.classList.add("show");
+      (prefill.name ? projectStartGoalEl : projectStartNameEl).focus();
+      if (prefill.suggested) {
+        showToast("This looks like a complex task; review the suggested project first");
+      }
+    }
+
+    function hideStartProjectModal() {
+      projectStartModalEl.classList.remove("show");
+      pendingProjectStartPrompt = null;
+      projectStartCancelEl.textContent = "Cancel";
+      projectStartConfirmEl.textContent = "Start Project";
+    }
+
+    function cancelStartProjectModal() {
+      const originalPrompt = pendingProjectStartPrompt;
+      hideStartProjectModal();
+      if (originalPrompt) {
+        projectStartSuggested = true;
+        sendMessage(originalPrompt);
+      }
+    }
+
+    function requestStartProject() {
+      const name = projectStartNameEl.value.trim();
+      const code = projectStartCodeEl.value.trim();
+      const goal = projectStartGoalEl.value.trim();
+      if (!name) {
+        showToast("Please enter a project name");
+        projectStartNameEl.focus();
+        return;
+      }
+      if (!goal) {
+        showToast("Please enter a project goal");
+        projectStartGoalEl.focus();
+        return;
+      }
+      const prompt = [
+        "VAOFORCE_START_PROJECT",
+        `Project name: ${name}`,
+        `Project code: ${code || "(auto-generate)"}`,
+        `Project goal: ${goal}`,
+        pendingProjectStartPrompt ? `Initial user request: ${pendingProjectStartPrompt}` : "",
+        `Requested at: ${new Date().toISOString()}`,
+        "",
+        pendingProjectStartPrompt
+          ? "VAOForce detected a complex user task and the user confirmed the editable project proposal in the UI."
+          : "The user clicked Start Project in the VAOForce chat UI.",
+        "Please start the ProjectMgr project workflow now.",
+        "Call ProjectMgr.create_project after preparing the required confirmation flow.",
+        "Use the project name as the title. Use the project goal exactly as provided.",
+        code
+          ? "Pass the project code above as ProjectMgr.create_project code exactly."
+          : "If a user-facing project code is useful, derive a concise code from the project name; otherwise omit code and let ProjectMgr generate one.",
+        "After the project is created, summarize the active project code, goal, and first recommended next step.",
+      ].filter(Boolean).join("\n");
+      pendingProjectStartPrompt = null;
+      hideStartProjectModal();
+      sendMessage(prompt, `Start project: ${name}`);
     }
 
     function showExitProjectModal() {
@@ -2239,7 +3484,7 @@ ProjectMgr discipline:
       pendingManagerMessage = {
         message,
         project_code: currentActiveProject?.code,
-        context: "Sent from the ProjectMgr card Speak to Mgr box.",
+        context: "Sent from the ProjectMgr card Talk to box.",
       };
     }
 
@@ -2324,6 +3569,26 @@ ProjectMgr discipline:
       });
     }
 
+    function recordThinkingEventToProject({ eventId, summary, details, durationMs }) {
+      if (!Number.isFinite(durationMs) || durationMs < 0) return;
+      fetch("/api/project/tool-event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tool_name: "agent_thinking",
+          status: "completed",
+          event_id: eventId,
+          summary: summary || "Agent thinking between actions.",
+          details: {
+            compact: compactText(details || "Agent was deciding the next step.", 600),
+          },
+          duration_ms: durationMs,
+        }),
+      }).catch(() => {
+        // Best-effort audit logging; thinking UI should not fail because recording failed.
+      });
+    }
+
     function recordConfirmedToolStep({ toolName, confirmationId, status, summary, details, result }) {
       if (!toolName || isProjectMgrTool(toolName) || SELF_RECORDING_PROJECT_TOOLS.has(String(toolName))) return;
       const remembered = confirmedToolSteps.get(toolName);
@@ -2353,11 +3618,17 @@ ProjectMgr discipline:
     }
 
     function workflowIdFromResult(result) {
-      return result?.workflow_id || result?.workflow_status?.workflow_id || result?.status?.workflow_id || null;
+      return result?.workflow_id
+        || result?.sweep_id
+        || result?.workflow_status?.workflow_id
+        || result?.workflow_status?.sweep_id
+        || result?.status?.workflow_id
+        || result?.status?.sweep_id
+        || null;
     }
 
     function asyncProjectStatusFromResult(result) {
-      if (result?.success === false) return "blocked";
+      if (toolResultIndicatesFailure(result)) return "blocked";
       const status = result?.workflow_status || result?.status || result || {};
       const stage = String(status.stage || "").toLowerCase();
       if (["completed", "profile_stopped", "done", "success"].includes(stage) || status.completed === true) {
@@ -2367,6 +3638,70 @@ ProjectMgr discipline:
         return "blocked";
       }
       return "in_progress";
+    }
+
+    function toolResultIndicatesFailure(result) {
+      const parsed = maybeParseJson(result);
+      if (!parsed || typeof parsed !== "object") return false;
+      const status = parsed.workflow_status || parsed.status || {};
+      const stage = String(status.stage || parsed.stage || "").toLowerCase();
+      const statusText = String(status.status || parsed.status_text || parsed.state || "").toLowerCase();
+      return parsed.success === false
+        || status.success === false
+        || parsed.failed === true
+        || status.failed === true
+        || Boolean(parsed.error || status.error || parsed.exception || status.exception)
+        || ["failed", "error", "serve_ready_timeout", "timeout", "blocked"].includes(stage)
+        || ["failed", "error", "timeout", "blocked"].includes(statusText);
+    }
+
+    function projectStatusForToolCompletion(toolName, parsedResult, failed) {
+      if (failed || toolResultIndicatesFailure(parsedResult)) return "blocked";
+      const explicitAsyncStatus = ASYNC_START_TOOL_STATUS.get(String(toolName || ""));
+      if (explicitAsyncStatus && workflowIdFromResult(parsedResult)) return explicitAsyncStatus;
+      if (workflowIdFromResult(parsedResult)) return asyncProjectStatusFromResult(parsedResult);
+      return "completed";
+    }
+
+    function toolEventStatusForToolCompletion(toolName, parsedResult, failed) {
+      if (failed) return "failed";
+      const projectStatus = projectStatusForToolCompletion(toolName, parsedResult, failed);
+      return projectStatus === "completed" ? "completed" : projectStatus === "blocked" ? "failed" : "running";
+    }
+
+    function markUnfinishedToolActivitiesBlocked(reason = "User cancelled the request.") {
+      const blockedAt = Date.now();
+      activeToolActivities.forEach((entry, key) => {
+        const index = messageIndexById(entry.messageId);
+        const message = messages[index];
+        const activity = message?.activity;
+        if (message?.role !== "activity" || !activity) return;
+        if (["result", "error", "status"].includes(activity.kind) || ["completed", "failed", "cancelled"].includes(String(activity.badge || "").toLowerCase())) return;
+        const toolName = String(activity.title || activity.name || "tool").replace(/^Calling\s+/, "");
+        const durationMs = activity.startedAtMs ? blockedAt - activity.startedAtMs : activity.durationMs;
+        activity.kind = "error";
+        activity.badge = "cancelled";
+        activity.summary = reason;
+        activity.completedAtMs = blockedAt;
+        activity.durationMs = durationMs;
+        activity.chips = withElapsedChip((activity.chips || []).filter((chip) => !String(chip).startsWith("耗时 ")), durationMs);
+        recordToolEventToProject({
+          toolName,
+          status: "failed",
+          eventId: key,
+          summary: reason,
+          details: activity.details || activity,
+          durationMs,
+        });
+        recordConfirmedToolStep({
+          toolName,
+          confirmationId: key,
+          status: "blocked",
+          summary: reason,
+          details: activity.details || activity,
+        });
+      });
+      refreshActiveProject();
     }
 
     function asyncProjectTitle(toolName, result) {
@@ -2435,31 +3770,99 @@ ProjectMgr discipline:
       ));
     }
 
-    async function requestExperienceFeedback(result) {
+    function experienceDisplayText(experience) {
+      return (
+        experience.summary
+        || experience.message_to_project_manager
+        || experience.feedback
+        || experience.context
+        || experience.lesson
+        || "No summary text recorded for this experience."
+      );
+    }
+
+    function experienceMetaChips(experience) {
+      return [
+        experience.source_project_code ? `project=${experience.source_project_code}` : null,
+        experience.confidence != null ? `confidence=${Number(experience.confidence).toFixed(2)}` : null,
+        experience.usage_count != null ? `used=${experience.usage_count}` : null,
+        experience.verified_count != null ? `verified=${experience.verified_count}` : null,
+        experience.score != null ? `score=${experience.score}` : null,
+      ].filter(Boolean);
+    }
+
+    function setExperienceRating(rating) {
+      if (!pendingExperienceFeedback) return;
+      pendingExperienceFeedback.rating = rating;
+      experienceRatingPositiveEl.classList.toggle("selected-positive", rating === "positive");
+      experienceRatingNegativeEl.classList.toggle("selected-negative", rating === "negative");
+      if (rating === "positive" && Number(experienceScoreEl.value) < 6) {
+        experienceScoreEl.value = "8";
+        experienceScoreValueEl.textContent = "8";
+      }
+      if (rating === "negative" && Number(experienceScoreEl.value) > 5) {
+        experienceScoreEl.value = "3";
+        experienceScoreValueEl.textContent = "3";
+      }
+    }
+
+    function hideExperienceFeedbackModal() {
+      experienceFeedbackModalEl.classList.remove("show");
+    }
+
+    function requestExperienceFeedback(result) {
       const experience = result.experiences[0];
       if (!experience?.id) return;
-      const useful = window.confirm(`ProjectMgr used this experience:\n\n${experience.title || experience.id}\n\nWas it helpful? OK = good, Cancel = bad.`);
-      const rawScore = window.prompt("Score this experience from 1 to 10:", useful ? "8" : "3");
-      if (rawScore === null) return;
-      const score = Math.max(1, Math.min(10, Number.parseInt(rawScore, 10) || 1));
-      const feedback = window.prompt("Optional feedback for ProjectMgr:", "") || "";
+      if (seenExperienceFeedbackUsageIds.has(result.usage_id)) return;
+      seenExperienceFeedbackUsageIds.add(result.usage_id);
+      pendingExperienceFeedback = {
+        usage_id: result.usage_id,
+        experience,
+        rating: "positive",
+      };
+      experienceFeedbackIdEl.textContent = experience.id;
+      experienceFeedbackNameEl.textContent = experience.title || experience.id;
+      experienceFeedbackSummaryEl.textContent = experienceDisplayText(experience);
+      experienceFeedbackMetaEl.innerHTML = experienceMetaChips(experience)
+        .map((chip) => `<span class="experience-feedback-chip">${escapeHtml(chip)}</span>`)
+        .join("");
+      experienceScoreEl.value = "8";
+      experienceScoreValueEl.textContent = "8";
+      experienceFeedbackTextEl.value = "";
+      setExperienceRating("positive");
+      experienceFeedbackModalEl.classList.add("show");
+      experienceFeedbackTextEl.focus();
+    }
+
+    async function submitExperienceFeedback() {
+      if (!pendingExperienceFeedback?.experience?.id) return;
+      const { usage_id, experience, rating } = pendingExperienceFeedback;
+      const score = Math.max(1, Math.min(10, Number.parseInt(experienceScoreEl.value, 10) || 1));
+      const feedback = experienceFeedbackTextEl.value.trim();
+      experienceFeedbackSubmitEl.disabled = true;
+      experienceFeedbackSubmitEl.textContent = "Submitting...";
       try {
         const response = await fetch("/api/project/experience/feedback", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            usage_id: result.usage_id,
+            usage_id,
             experience_id: experience.id,
-            rating: useful ? "positive" : "negative",
+            rating,
             score,
             feedback,
           }),
         });
         const payload = await response.json();
         if (!response.ok || payload.success === false) throw new Error(payload.error || "Failed to submit feedback");
+        pendingExperienceFeedback = null;
+        hideExperienceFeedbackModal();
         showToast(`ProjectMgr ${payload.manager?.level || "experience"} updated`);
       } catch (error) {
         showToast(error.message || "Failed to submit experience feedback");
+      } finally {
+        experienceFeedbackSubmitEl.disabled = false;
+        experienceFeedbackSubmitEl.textContent = "Submit Rating";
       }
     }
 
@@ -2501,7 +3904,7 @@ ProjectMgr discipline:
     }
 
     function renderInlineMarkdown(value, footnotes = null) {
-      return escapeHtml(value)
+      const html = escapeHtml(value)
         .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt, src) => {
           if (!isSafeMarkdownUrl(src)) return match;
           const safeAlt = escapeHtml(alt);
@@ -2520,6 +3923,7 @@ ProjectMgr discipline:
           if (!isSafeMarkdownUrl(href)) return match;
           return `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
         });
+      return decorateInlinePaths(html);
     }
 
     function extractFootnotes(value) {
@@ -2688,6 +4092,48 @@ ProjectMgr discipline:
       return rendered.join("");
     }
 
+    function normalizeMarkdownTextBlock(value) {
+      return restoreDenseReportLineBreaks(String(value || ""))
+        // Long returned markdown_report values can occasionally arrive with
+        // line boundaries collapsed. Restore common report section/list markers.
+        .replace(/([^\n])([ \t]*)(#{1,4})\s+(?=[A-Z0-9\u4e00-\u9fff])/g, "$1\n\n$3 ")
+        .replace(/([^\n])([ \t]*)([-*])\s+(?=[A-Z0-9\u4e00-\u9fff`])/g, "$1\n$3 ")
+        // Some streamed assistant text arrives with ordered-list boundaries
+        // collapsed, e.g. "项目标题2. 项目目标3. 可选". Restore the newline
+        // before markers that cannot be parsed as list items otherwise.
+        .replace(/([^\n])([ \t]*)([2-9]|[1-9]\d)\.\s+/g, (match, previous, spacing, number) => {
+          if (/[\s([]/.test(previous)) return match;
+          return `${previous}\n${number}. `;
+        })
+        // Compact project/tool status reports are sometimes pasted or streamed
+        // with key-value fields glued together. Split only common report labels
+        // so normal prose is left alone.
+        .replace(/([^\n])((?:correct|optimized_dispatches|fallback_dispatches|variant_cases|failures|returncode|run_dir|benchmark run_dir|baseline median|candidate median|speedup|candidate_id|status|query\/output|key\/value|max_query_len|max_seq_len|causal)\s*:)/gi, "$1\n$2")
+        .replace(/(bf16|fp16|float16|float32|int8|uint8)(?=(?:key\/value|max_query_len|max_seq_len|causal=))/gi, "$1\n");
+    }
+
+    function restoreDenseReportLineBreaks(value) {
+      let text = String(value || "");
+      for (let pass = 0; pass < 6; pass += 1) {
+        const next = text
+          // If an item with a status phrase is immediately followed by another
+          // item-looking token, the upstream likely collapsed a newline.
+          .replace(
+          /((?:Up|Exited)\s+(?:about\s+)?(?:(?:\d+|an?|one)\s+)?(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)(?:\s+ago)?(?:[，,]\s*端口\s+\d+\s*->\s*\d+)?)([A-Za-z0-9_.-]{2,}\s+[—-]\s+(?:Up|Exited|Running|Created|Paused|Restarting|Dead)\b)/g,
+          "$1\n$2",
+          )
+          .replace(
+          /((?:Up|Exited)\s+(?:about\s+)?(?:(?:\d+|an?|one)\s+)?(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)(?:\s+ago)?(?:[，,]\s*端口\s+\d+\s*->\s*\d+)?)(已退出[：:])/g,
+          "$1\n$2",
+          )
+          // Section headers ending in a colon should not glue to the first item.
+          .replace(/([：:])(?=[A-Za-z0-9_.-]+(?:\s+[—-]\s+))/g, "$1\n");
+        if (next === text) return text;
+        text = next;
+      }
+      return text;
+    }
+
     function renderMarkdown(value) {
       const extracted = extractFootnotes(value);
       const normalizedContent = extracted.content.replace(/<br\s*\/?>/gi, "\n").replace(/&lt;br\s*\/?&gt;/gi, "\n");
@@ -2708,7 +4154,7 @@ ProjectMgr discipline:
         if (block.type === "code") {
           return `<pre><code>${escapeHtml(block.value)}</code></pre>`;
         }
-        return block.value
+        return normalizeMarkdownTextBlock(block.value)
           .split(/\n{2,}/)
           .map((paragraph) => paragraph.trim())
           .filter(Boolean)
@@ -2758,7 +4204,8 @@ ProjectMgr discipline:
       const summary = confirmationSummary(confirmation);
       const state = confirmationStates[id];
       const processed = Boolean(state);
-      const stateText = state === "approved" ? "Confirmed" : state === "cancelled" ? "Cancelled" : "";
+      const locked = processed || isSending;
+      const stateText = state === "approved" ? "Confirmed" : state === "cancelled" ? "Cancelled" : isSending ? "Wait for reply" : "";
       const details = JSON.stringify(
         {
           tool_name: toolName,
@@ -2777,8 +4224,8 @@ ProjectMgr discipline:
           <p class="confirmation-summary">${renderInlineMarkdown(summary)}</p>
           <pre class="confirmation-details">${escapeHtml(details)}</pre>
           <div class="confirmation-actions">
-            <button class="confirm-cancel" type="button" data-confirm-cancel="${escapeHtml(id)}" ${processed ? "disabled" : ""}>Cancel</button>
-            <button class="confirm-run" type="button" data-confirm-run="${escapeHtml(id)}" ${processed ? "disabled" : ""}>Confirm & Run</button>
+            <button class="confirm-cancel" type="button" data-confirm-cancel="${escapeHtml(id)}" ${locked ? "disabled" : ""}>Cancel</button>
+            <button class="confirm-run" type="button" data-confirm-run="${escapeHtml(id)}" ${locked ? "disabled" : ""}>Confirm & Run</button>
           </div>
         </section>`;
     }
@@ -2805,6 +4252,50 @@ ProjectMgr discipline:
       const normalized = text.replace(/\s+/g, " ").trim();
       if (normalized.length <= maxLength) return normalized;
       return `${normalized.slice(0, maxLength - 1)}…`;
+    }
+
+    const DEFAULT_THINKING_SUMMARY = "Deciding the next step.";
+
+    function reasoningSummaryFromText(text) {
+      const normalized = String(text || "").replace(/\s+/g, " ").trim();
+      if (!normalized) return DEFAULT_THINKING_SUMMARY;
+      return compactText(normalized, normalized.length > 180 ? 220 : 160);
+    }
+
+    function normalizeComparableText(value) {
+      return String(value || "")
+        .replace(/\s+/g, " ")
+        .replace(/[，。！？、,.!?;:：；"'“”‘’`*_~#>\-[\](){}]/g, "")
+        .trim()
+        .toLowerCase();
+    }
+
+    function reasoningLooksLikeAssistantContent(reasoningText, assistantText) {
+      const reasoning = normalizeComparableText(reasoningText);
+      const assistant = normalizeComparableText(assistantText);
+      if (reasoning.length < 160 || assistant.length < 80) return false;
+      const shorter = reasoning.length <= assistant.length ? reasoning : assistant;
+      const longer = reasoning.length > assistant.length ? reasoning : assistant;
+      if (longer.includes(shorter) && shorter.length / longer.length > 0.68) return true;
+      // Window coverage catches the common case where Markdown/list formatting
+      // differs but the thinking summary is still essentially the final answer.
+      const windowSize = Math.min(90, Math.max(48, Math.floor(shorter.length / 4)));
+      const starts = [0, Math.floor(shorter.length * 0.25), Math.floor(shorter.length * 0.50), Math.floor(shorter.length * 0.75)]
+        .map((start) => Math.min(start, Math.max(0, shorter.length - windowSize)));
+      const uniqueStarts = Array.from(new Set(starts));
+      const hits = uniqueStarts.filter((start) => longer.includes(shorter.slice(start, start + windowSize))).length;
+      return hits >= Math.max(3, Math.ceil(uniqueStarts.length * 0.75));
+    }
+
+    function suppressMatchingReasoningSummary(assistantContent) {
+      if (!currentTurnId || !assistantContent) return;
+      messages.forEach((message) => {
+        const activity = message?.activity;
+        if (message?.turnId !== currentTurnId || activity?.kind !== "thinking" || !activity.summaryFromReasoning) return;
+        if (!reasoningLooksLikeAssistantContent(activity.reasoningText || "", assistantContent)) return;
+        activity.summary = DEFAULT_THINKING_SUMMARY;
+        activity.summarySuppressedAsAssistantPreview = true;
+      });
     }
 
     function summarizeToolDetails(toolName, details, fallback = "") {
@@ -2904,6 +4395,31 @@ ProjectMgr discipline:
         </section>`;
     }
 
+    function inferMissingConfirmation(content) {
+      const text = String(content || "");
+      if (text.includes("```vaoforce-confirmation")) return null;
+      const match = text.match(/确认后(?:会)?执行\s+([A-Za-z_][A-Za-z0-9_]*)/i)
+        || text.match(/Confirm(?:ing|ation)?\s+will\s+(?:run|execute)\s+([A-Za-z_][A-Za-z0-9_]*)/i);
+      if (!match) return null;
+      return {
+        toolName: match[1],
+        summary: `回复提到了确认后执行 ${match[1]}，但没有提供 vaoforce-confirmation JSON block，因此前端无法显示 Confirm & Run 按钮。`,
+      };
+    }
+
+    function renderMissingConfirmationCard(info) {
+      if (!info) return "";
+      return `
+        <section class="confirmation-card">
+          <div class="confirmation-title">
+            <span>Missing confirmation block</span>
+            <span class="confirmation-tag">${escapeHtml(info.toolName || "tool")}</span>
+          </div>
+          <p class="confirmation-summary">${escapeHtml(info.summary)}</p>
+          <pre class="confirmation-details">${escapeHtml("Ask Hermes to resend the same confirmation as a fenced ```vaoforce-confirmation JSON block.")}</pre>
+        </section>`;
+    }
+
     function isNearBottom() {
       return messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 48;
     }
@@ -2920,6 +4436,11 @@ ProjectMgr discipline:
       });
       window.setTimeout(scrollToBottom, 80);
       window.setTimeout(scrollToBottom, 240);
+    }
+
+    function updateThinkingDock() {
+      const show = Boolean(isSending && currentThinkingStartedAt);
+      thinkingDockEl.classList.toggle("show", show);
     }
 
     function updateScrollButton() {
@@ -2953,11 +4474,12 @@ ProjectMgr discipline:
       if (message.role !== "assistant" || !message.meta) return "";
       const chips = [];
       if (message.meta.elapsed_ms !== undefined) {
-        chips.push(`<span class="message-meta-chip">总耗时 ${escapeHtml(formatElapsed(message.meta.elapsed_ms))}</span>`);
+        const thinkingHint = message.meta.thinking_ms ? `，已剥离思考 ${formatElapsed(message.meta.thinking_ms)}` : "";
+        chips.push(`<span class="message-meta-chip" title="${escapeHtml(thinkingHint || "不含 thinking card 时间")}">回复耗时 ${escapeHtml(formatElapsed(message.meta.elapsed_ms))}</span>`);
       }
       const warn = message.meta.context_tokens && message.meta.context_tokens > 60000;
       if (message.meta.context_tokens !== null && message.meta.context_tokens !== undefined) {
-        const warning = warn ? "，上下文较长，建议 Clear Chat" : "";
+        const warning = warn ? "，上下文较长，建议 Compress Chat" : "";
         chips.push(`<span class="message-meta-chip ${warn ? "warn" : ""}">输入 ${escapeHtml(String(message.meta.context_tokens))} tokens${escapeHtml(warning)}</span>`);
       }
       if (message.meta.tool_durations) {
@@ -2983,58 +4505,244 @@ ProjectMgr discipline:
           confirmationRequests.set(id, confirmation);
           return renderConfirmationCard(confirmation, id);
         }).join("");
+        const missingConfirmationHtml = confirmations.length ? "" : renderMissingConfirmationCard(inferMissingConfirmation(visibleContent));
         const agentLabel = shouldShowMessageAgent(message)
           ? `<div class="message-agent">${escapeHtml(messageAgentName(message))}</div>`
           : "";
-        return `<div class="message ${message.role}${message.streaming ? " streaming" : ""}"><div class="message-body">${agentLabel}${renderMarkdown(cleaned || "")}${confirmationHtml}${renderMessageMeta(message)}</div></div>`;
+        return `<div class="message ${message.role}${message.streaming ? " streaming" : ""}"><div class="message-body">${agentLabel}${renderMarkdown(cleaned || "")}${confirmationHtml}${missingConfirmationHtml}${renderMessageMeta(message)}</div></div>`;
       }).join("");
+      persistMessagesSoon();
+      updateThinkingDock();
       requestAnimationFrame(updateScrollButton);
+    }
+
+    function createMessageId(prefix = "message") {
+      messageIdSequence += 1;
+      return `${prefix}-${Date.now()}-${messageIdSequence}`;
+    }
+
+    function messageIndexById(id) {
+      if (!id) return -1;
+      return messages.findIndex((message) => message.id === id);
+    }
+
+    function currentTurnInsertIndex() {
+      if (!currentTurnId) return messages.length;
+
+      let insertIndex = messages.length;
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        if (messages[i]?.turnId === currentTurnId) {
+          insertIndex = i + 1;
+          break;
+        }
+      }
+      return insertIndex;
+    }
+
+    function lastCurrentTurnMessageIndex() {
+      if (!currentTurnId) return -1;
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        if (messages[i]?.turnId === currentTurnId) return i;
+      }
+      return -1;
+    }
+
+    function lastCurrentTurnAssistantIndex({ requireStreaming = false, requireContent = false } = {}) {
+      if (!currentTurnId) return -1;
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        const message = messages[i];
+        if (message?.turnId !== currentTurnId || message.role !== "assistant") continue;
+        if (requireStreaming && !message.streaming) continue;
+        if (requireContent && !String(message.content || "").trim()) continue;
+        return i;
+      }
+      return -1;
+    }
+
+    function hasCurrentTurnAssistantTextAfter(messageIndex) {
+      if (!currentTurnId || messageIndex < 0) return false;
+      for (let i = messageIndex + 1; i < messages.length; i += 1) {
+        const message = messages[i];
+        if (message?.turnId === currentTurnId && message.role === "assistant" && String(message.content || "").trim()) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function currentTurnAssistantText() {
+      if (!currentTurnId) return "";
+      return messages
+        .filter((message) => message?.turnId === currentTurnId && message.role === "assistant")
+        .map((message) => String(message.content || ""))
+        .join("");
+    }
+
+    function hasCurrentTurnMessageAfter(messageIndex) {
+      if (!currentTurnId || messageIndex < 0) return false;
+      for (let i = messageIndex + 1; i < messages.length; i += 1) {
+        if (messages[i]?.turnId === currentTurnId) return true;
+      }
+      return false;
+    }
+
+    function closeCurrentAssistantSegment({ preserveThinking = false } = {}) {
+      const assistantIndex = messageIndexById(currentStreamingAssistantMessageId);
+      const assistantMessage = messages[assistantIndex];
+      if (assistantMessage?.role === "assistant") {
+        if (assistantMessage.content === "Thinking..." || assistantMessage.content === "") {
+          messages.splice(assistantIndex, 1);
+        } else {
+          assistantMessage.streaming = false;
+        }
+      }
+      currentStreamingAssistantMessageId = null;
+      streamingSegmentContent = "";
+    }
+
+    function startThinkingTimer(activityMessageId = null) {
+      if (!currentThinkingStartedAt) {
+        currentThinkingStartedAt = Date.now();
+      }
+      if (activityMessageId) {
+        activeThinkingActivityMessageId = activityMessageId;
+      }
+      updateThinkingDock();
+    }
+
+    function stopThinkingTimer() {
+      if (!currentThinkingStartedAt) return null;
+      const startedAtMs = currentThinkingStartedAt;
+      const durationMs = Date.now() - currentThinkingStartedAt;
+      currentThinkingStartedAt = null;
+      if (Number.isFinite(durationMs) && durationMs >= 0) {
+        currentTurnThinkingDurations.push({ name: "thinking", duration_ms: durationMs });
+      }
+
+      const activityIndex = messageIndexById(activeThinkingActivityMessageId);
+      const activity = messages[activityIndex]?.activity;
+      const completedAtMs = Date.now();
+      if (activity?.kind === "thinking") {
+        activity.completedAtMs = completedAtMs;
+        activity.durationMs = durationMs;
+        activity.chips = withElapsedChip((activity.chips || []).filter((chip) => !String(chip).startsWith("耗时 ")), durationMs);
+      }
+      recordThinkingEventToProject({
+        eventId: activeThinkingActivityMessageId || currentStreamingAssistantMessageId || `thinking-${startedAtMs}`,
+        summary: activity?.summary || "Agent thinking between actions.",
+        details: {
+          turn_id: currentTurnId,
+          started_at_ms: startedAtMs,
+          completed_at_ms: completedAtMs,
+          activity_title: activity?.title || "Agent thinking",
+          activity_summary: activity?.summary || "",
+        },
+        durationMs,
+      });
+      activeThinkingActivityMessageId = null;
+      updateThinkingDock();
+      return durationMs;
+    }
+
+    function updateActivityByMessageId(messageId, patch) {
+      const index = messageIndexById(messageId);
+      const message = messages[index];
+      if (message?.role !== "activity") return null;
+      message.activity = { ...(message.activity || {}), ...patch };
+      return message.activity;
+    }
+
+    function ensureThinkingSegment() {
+      if (!currentTurnId) return;
+      startThinkingTimer();
+    }
+
+    function shouldShowThinkingAfterActivity(activity) {
+      return ["result", "error"].includes(activity?.kind);
     }
 
     function insertActivityMessage(activity) {
       const shouldFollow = isNearBottom();
+      const lastTurnIndex = lastCurrentTurnMessageIndex();
+      const lastTurnMessage = messages[lastTurnIndex];
+      const hasAssistantTextBefore = lastTurnMessage?.role === "assistant"
+        && lastTurnMessage.turnId === currentTurnId
+        && String(lastTurnMessage.content || "").trim();
+      if (activity?.kind !== "thinking") {
+        stopThinkingTimer();
+      }
+      closeCurrentAssistantSegment({ preserveThinking: true });
       const normalizedActivity = {
         ...activity,
         at: activity.at || new Date().toLocaleTimeString(),
       };
-      const lastMessage = messages[messages.length - 1];
-      const insertIndex = lastMessage?.role === "assistant" && lastMessage.streaming
-        ? messages.length - 1
-        : messages.length;
-      messages.splice(insertIndex, 0, { role: "activity", activity: normalizedActivity });
+      const message = {
+        id: createMessageId("activity"),
+        role: "activity",
+        activity: normalizedActivity,
+        turnId: currentTurnId,
+      };
+      messages.splice(currentTurnInsertIndex(), 0, message);
+      if (normalizedActivity.kind === "thinking") {
+        normalizedActivity.startedAtMs = normalizedActivity.startedAtMs || Date.now();
+        startThinkingTimer(message.id);
+      }
+      if (shouldShowThinkingAfterActivity(normalizedActivity) && !hasAssistantTextBefore) {
+        ensureThinkingSegment();
+      }
       renderMessages();
       if (shouldFollow) requestAnimationFrame(scrollToBottom);
+      return message.id;
     }
 
     function upsertToolActivity(key, patch) {
       const shouldFollow = isNearBottom();
+      if (patch?.kind !== "thinking") {
+        stopThinkingTimer();
+      }
       const existing = activeToolActivities.get(key);
-      if (existing && Number.isInteger(existing.messageIndex)) {
-        const message = messages[existing.messageIndex];
+      if (existing) {
+        const messageIndex = messageIndexById(existing.messageId);
+        const message = messages[messageIndex];
         if (message?.role === "activity") {
+          const hasAssistantTextAfter = hasCurrentTurnAssistantTextAfter(messageIndex);
+          if (!hasAssistantTextAfter) {
+            closeCurrentAssistantSegment({ preserveThinking: true });
+          }
           message.activity = { ...message.activity, ...patch };
           activeToolActivities.set(key, { ...existing, activity: message.activity });
+          if (shouldShowThinkingAfterActivity(message.activity) && !hasAssistantTextAfter) {
+            ensureThinkingSegment();
+          }
           renderMessages();
           if (shouldFollow) requestAnimationFrame(scrollToBottom);
           return;
         }
+        activeToolActivities.delete(key);
+        if (!currentTurnId) return;
       }
 
+      const lastTurnIndex = lastCurrentTurnMessageIndex();
+      const lastTurnMessage = messages[lastTurnIndex];
+      const hasAssistantTextBefore = lastTurnMessage?.role === "assistant"
+        && lastTurnMessage.turnId === currentTurnId
+        && String(lastTurnMessage.content || "").trim();
       const activity = {
         kind: "tool",
         badge: "tool call",
         ...patch,
       };
-      const lastMessage = messages[messages.length - 1];
-      const insertIndex = lastMessage?.role === "assistant" && lastMessage.streaming
-        ? messages.length - 1
-        : messages.length;
-      messages.splice(insertIndex, 0, { role: "activity", activity });
-      activeToolActivities.set(key, { messageIndex: insertIndex, activity });
-      for (const entry of activeToolActivities.values()) {
-        if (entry.messageIndex >= insertIndex && entry.activity !== activity) {
-          entry.messageIndex += 1;
-        }
+      closeCurrentAssistantSegment({ preserveThinking: true });
+      const message = {
+        id: createMessageId("activity"),
+        role: "activity",
+        activity,
+        turnId: currentTurnId,
+      };
+      messages.splice(currentTurnInsertIndex(), 0, message);
+      activeToolActivities.set(key, { messageId: message.id, activity });
+      if (shouldShowThinkingAfterActivity(activity) && !hasAssistantTextBefore) {
+        ensureThinkingSegment();
       }
       renderMessages();
       if (shouldFollow) requestAnimationFrame(scrollToBottom);
@@ -3080,6 +4788,39 @@ ProjectMgr discipline:
       return toolCall.id || toolCall.call_id || toolCall.index || `${toolCall.function?.name || toolCall.name || "tool"}-${fallbackIndex}`;
     }
 
+    function cleanToolName(value) {
+      const text = String(value || "").trim();
+      if (!text || text === "function-call" || text === "tool") return "";
+      return text.replace(/^Calling\s+/, "");
+    }
+
+    function toolNameFromPayload(payload, fallback = "tool") {
+      const data = payload?.data || payload?.payload || {};
+      const item = payload?.item || payload?.output_item || data?.item || data?.output_item || {};
+      const fn = payload?.function || item?.function || data?.function || {};
+      const message = payload?.message || data?.message || {};
+      const rawCallId = payload?.tool_call_id || payload?.call_id || item?.call_id || item?.id || message?.tool_call_id || message?.call_id;
+      const remembered = rawCallId ? toolNameByCallId.get(rawCallId) : "";
+      return cleanToolName(
+        payload?.tool_name
+        || payload?.name
+        || payload?.tool
+        || item?.name
+        || item?.tool_name
+        || item?.tool
+        || fn?.name
+        || message?.name
+        || message?.tool_name
+        || data?.tool_name
+        || data?.name
+        || data?.tool
+        || data?.serialized?.name
+        || data?.serialized?.id?.at?.(-1)
+        || remembered
+        || fallback,
+      ) || fallback;
+    }
+
     function rememberToolActivityKey(toolName, key) {
       const name = String(toolName || "").replace(/^Calling\s+/, "");
       if (name && key) lastToolActivityKeyByName.set(name, key);
@@ -3095,7 +4836,7 @@ ProjectMgr discipline:
 
     function normalizeToolCall(toolCall) {
       const fn = toolCall.function || toolCall;
-      const name = fn.name || toolCall.name || toolCall.tool_name || toolCall.id || "tool";
+      const name = toolNameFromPayload(toolCall, fn.name || toolCall.id || "tool");
       const args = fn.arguments ?? toolCall.arguments ?? toolCall.input ?? toolCall.params ?? "";
       return {
         name,
@@ -3106,14 +4847,7 @@ ProjectMgr discipline:
     function normalizeLooseToolEvent(payload) {
       const eventType = payloadEventName(payload);
       const data = payload?.data || payload?.payload || payload;
-      const name = payload?.tool_name
-        || payload?.name
-        || payload?.tool
-        || data?.tool_name
-        || data?.name
-        || data?.tool
-        || data?.serialized?.name
-        || data?.serialized?.id?.at?.(-1);
+      const name = toolNameFromPayload(payload, "");
       if (name === "_thinking") return null;
       const input = payload?.input
         ?? payload?.arguments
@@ -3198,7 +4932,7 @@ ProjectMgr discipline:
       const eventType = payloadEventName(payload);
       if (!["tool.start", "tool.complete", "tool.started", "tool.completed", "tool.failed"].includes(eventType)) return false;
 
-      const toolName = payload?.name || payload?.tool_name || "tool";
+      const toolName = toolNameFromPayload(payload);
       const key = payload?.tool_id || payload?.toolCallId || payload?.tool_call_id || payload?.call_id || `${toolName}-${genericEventCount}`;
       rememberToolActivityKey(toolName, key);
       const done = eventType === "tool.complete" || eventType === "tool.completed" || eventType === "tool.failed";
@@ -3217,12 +4951,14 @@ ProjectMgr discipline:
       if (done && (payload?.result !== undefined || payload?.result_text !== undefined)) {
         mergedDetails.result = payload.result ?? payload.result_text;
       }
+      const parsedResultForUi = done ? maybeParseJson(mergedDetails.result) : null;
+      const resultFailed = failed || toolResultIndicatesFailure(parsedResultForUi);
       const patch = {
         agentName: agentNameFromPayload(payload),
-        kind: failed ? "error" : done ? "result" : "tool",
+        kind: resultFailed ? "error" : done ? "result" : "tool",
         compact: true,
         title: toolName,
-        badge: failed ? "failed" : done ? "completed" : "running",
+        badge: resultFailed ? "failed" : done ? "completed" : "running",
         summary: summarizeToolDetails(toolName, mergedDetails, payload?.summary || payload?.context || payload?.preview || `${toolName} ${done ? "completed" : "started"}.`),
         chips: withElapsedChip([], durationMs),
         details: mergedDetails,
@@ -3235,19 +4971,20 @@ ProjectMgr discipline:
         const elapsed = Date.now() - existing.startedAtMs;
         if (elapsed < TOOL_MIN_RUNNING_MS) {
           window.setTimeout(() => upsertToolActivity(key, patch), TOOL_MIN_RUNNING_MS - elapsed);
+          const parsedResult = parsedResultForUi;
+          const projectStatus = projectStatusForToolCompletion(toolName, parsedResult, resultFailed);
           recordToolEventToProject({
             toolName,
-            status: failed ? "failed" : "completed",
+            status: toolEventStatusForToolCompletion(toolName, parsedResult, resultFailed),
             eventId: key,
             summary: patch.summary,
             details: mergedDetails,
             durationMs: durationMs ?? existing.durationMs,
           });
-          const parsedResult = maybeParseJson(mergedDetails.result);
           recordConfirmedToolStep({
             toolName,
             confirmationId: key,
-            status: failed ? "blocked" : (workflowIdFromResult(parsedResult) ? asyncProjectStatusFromResult(parsedResult) : "completed"),
+            status: projectStatus,
             summary: patch.summary,
             details: mergedDetails,
             result: parsedResult,
@@ -3257,21 +4994,17 @@ ProjectMgr discipline:
         }
       }
       upsertToolActivity(key, patch);
+      const parsedResult = parsedResultForUi;
       recordToolEventToProject({
         toolName,
-        status: failed ? "failed" : done ? "completed" : "started",
+        status: done ? toolEventStatusForToolCompletion(toolName, parsedResult, resultFailed) : "started",
         eventId: key,
         summary: patch.summary,
         details: mergedDetails,
         durationMs: durationMs ?? existing.durationMs,
       });
       if (done) {
-        const parsedResult = maybeParseJson(mergedDetails.result);
-        const confirmedStatus = failed
-          ? "blocked"
-          : workflowIdFromResult(parsedResult)
-            ? asyncProjectStatusFromResult(parsedResult)
-            : "completed";
+        const confirmedStatus = projectStatusForToolCompletion(toolName, parsedResult, resultFailed);
         recordConfirmedToolStep({
           toolName,
           confirmationId: key,
@@ -3292,14 +5025,16 @@ ProjectMgr discipline:
 
     function handleRunCompletedEvent(payload) {
       const eventType = payloadEventName(payload);
-      if (eventType !== "run.completed" || !Array.isArray(payload?.messages)) return false;
+      if (eventType !== "run.completed") return false;
       if (payload?.usage) currentTurnUsage = payload.usage;
-      payload.messages.forEach((message, index) => {
+      if (!Array.isArray(payload?.messages)) return true;
+      const runMessages = messagesForCurrentTurn(payload.messages);
+      runMessages.forEach((message, index) => {
         if (!message || typeof message !== "object") return;
         if (Array.isArray(message.tool_calls)) {
           message.tool_calls.forEach((toolCall, toolIndex) => {
             const fn = toolCall.function || {};
-            const toolName = fn.name || toolCall.name || "tool";
+            const toolName = toolNameFromPayload(toolCall, fn.name || toolCall.name || "tool");
             const args = maybeParseJson(fn.arguments || toolCall.arguments || {});
             const key = canonicalToolKey(toolCall.id || toolCall.call_id || `${toolName}-${toolIndex}`, toolName);
             if (toolCall.id) toolNameByCallId.set(toolCall.id, toolName);
@@ -3338,7 +5073,7 @@ ProjectMgr discipline:
         }
         const role = message.role || message.type;
         const rawCallId = message.tool_call_id || message.call_id;
-        const toolName = message.name || message.tool_name || toolNameByCallId.get(rawCallId) || "tool";
+        const toolName = toolNameFromPayload(message, toolNameByCallId.get(rawCallId) || "tool");
         const content = message.content || message.output || message.result;
         if (role !== "tool" && message.type !== "function_call_output") return;
         const key = canonicalToolKey(rawCallId || `${toolName}-${index}`, toolName);
@@ -3353,12 +5088,14 @@ ProjectMgr discipline:
           result: maybeParseJson(content),
           tool_message: message,
         };
+        const parsedOutput = maybeParseJson(content);
+        const resultFailed = toolResultIndicatesFailure(parsedOutput);
         upsertToolActivity(key, {
           agentName: agentNameFromPayload(payload),
-          kind: "result",
+          kind: resultFailed ? "error" : "result",
           compact: true,
           title: effectiveToolName,
-          badge: "output",
+          badge: resultFailed ? "failed" : "output",
           summary: summarizeToolDetails(effectiveToolName, mergedDetails, content || "Tool returned output."),
           chips: withElapsedChip([message.tool_call_id ? `id=${message.tool_call_id}` : null], durationMs),
           details: mergedDetails,
@@ -3368,17 +5105,16 @@ ProjectMgr discipline:
         });
         recordToolEventToProject({
           toolName: effectiveToolName,
-          status: "completed",
+          status: toolEventStatusForToolCompletion(effectiveToolName, parsedOutput, resultFailed),
           eventId: key,
           summary: summarizeToolDetails(effectiveToolName, mergedDetails, content || "Tool returned output."),
           details: mergedDetails,
           durationMs: durationMs ?? existing.durationMs,
         });
-        const parsedOutput = maybeParseJson(content);
         recordConfirmedToolStep({
           toolName: effectiveToolName,
           confirmationId: key,
-          status: workflowIdFromResult(parsedOutput) ? asyncProjectStatusFromResult(parsedOutput) : "completed",
+          status: projectStatusForToolCompletion(effectiveToolName, parsedOutput, resultFailed),
           summary: summarizeToolDetails(effectiveToolName, mergedDetails, content || "Tool returned output."),
           details: mergedDetails,
           result: parsedOutput,
@@ -3395,6 +5131,43 @@ ProjectMgr discipline:
       return true;
     }
 
+    function handleUsageEvent(payload) {
+      const usage = payload?.usage
+        || payload?.response?.usage
+        || payload?.data?.usage
+        || payload?.payload?.usage;
+      if (!usage || typeof usage !== "object") return false;
+      currentTurnUsage = usage;
+      return false;
+    }
+
+    function messageContentText(message) {
+      const content = message?.content || message?.input || message?.text || "";
+      if (typeof content === "string") return content;
+      if (Array.isArray(content)) {
+        return content.map((part) => (
+          typeof part === "string"
+            ? part
+            : part?.text || part?.content || part?.input_text || ""
+        )).join("");
+      }
+      return "";
+    }
+
+    function messagesForCurrentTurn(runMessages) {
+      if (!currentTurnUserText) return runMessages;
+      for (let index = runMessages.length - 1; index >= 0; index -= 1) {
+        const message = runMessages[index];
+        const role = message?.role || message?.type;
+        if (role === "user" && messageContentText(message).trim() === currentTurnUserText.trim()) {
+          return runMessages.slice(index + 1);
+        }
+      }
+      // If the upstream did not include the current user message, avoid replaying
+      // historical tool calls as if they belonged to this turn.
+      return [];
+    }
+
     function handleLifecycleEvent(payload) {
       const eventType = payloadEventName(payload);
       if (eventType === "tool.progress" && payload?.tool_name === "_thinking") {
@@ -3409,21 +5182,43 @@ ProjectMgr discipline:
         "assistant.completed",
         "run.started",
         "message.completed",
+        "response.created",
+        "response.in_progress",
+        "response.completed",
+        "run.cancelled",
+        "run.canceled",
       ].includes(eventType);
     }
 
     function handleReasoningEvent(payload) {
       const eventType = payloadEventName(payload);
       if (eventType !== "reasoning.available") return false;
-      const text = payload?.text || payload?.preview || payload?.message || payload?.summary || payload?.delta || "";
+      const text = String(payload?.text || payload?.preview || payload?.message || payload?.summary || payload?.delta || "").trim();
+      const summary = reasoningSummaryFromText(text);
+      const existingIndex = messageIndexById(activeThinkingActivityMessageId);
+      const existingActivity = messages[existingIndex]?.activity;
+      if (existingActivity?.kind === "thinking" && currentThinkingStartedAt) {
+        if (!existingActivity.summary || existingActivity.summary === DEFAULT_THINKING_SUMMARY || existingActivity.summaryFromReasoning) {
+          existingActivity.summary = summary;
+        }
+        existingActivity.reasoningText = text;
+        existingActivity.summaryFromReasoning = Boolean(text);
+        existingActivity.summarySuppressedAsAssistantPreview = false;
+        existingActivity.details = payload;
+        existingActivity.details_label = "Reasoning event";
+        renderMessages();
+        return true;
+      }
       insertActivityMessage({
         agentName: agentNameFromPayload(payload),
         kind: "thinking",
         title: "Agent thinking",
         badge: "thinking",
-        summary: text ? compactText(text, 240) : "The agent is reasoning about the next step.",
-        details: text || payload,
-        details_label: "Reasoning",
+        summary,
+        reasoningText: text,
+        summaryFromReasoning: Boolean(text),
+        details: payload,
+        details_label: "Reasoning event",
       });
       return true;
     }
@@ -3498,7 +5293,7 @@ ProjectMgr discipline:
         title: toolEvent.name,
         badge: toolEvent.kind === "result" ? "completed" : toolEvent.kind === "error" ? "failed" : "running",
         summary: summarizeToolDetails(toolEvent.name, { result: toolEvent.details }, summary),
-        chips: withElapsedChip([`event=${toolEvent.eventType || "tool"}`], durationMs),
+        chips: withElapsedChip([], durationMs),
         details: toolEvent.details,
         details_label: toolEvent.detailsLabel,
         startedAtMs,
@@ -3515,7 +5310,11 @@ ProjectMgr discipline:
       if (!isFunctionItem) return false;
 
       const key = item?.call_id || payload?.call_id || item?.id || "function-call";
-      const name = item?.name || payload?.name || "function";
+      const name = toolNameFromPayload(payload, item?.name || "function");
+      if (item?.call_id) toolNameByCallId.set(item.call_id, name);
+      if (payload?.call_id) toolNameByCallId.set(payload.call_id, name);
+      if (item?.id) toolNameByCallId.set(item.id, name);
+      rememberToolActivityKey(name, key);
       const argumentDelta = payload?.delta || payload?.arguments_delta || "";
       const argumentDone = item?.arguments || payload?.arguments || payload?.arguments_text || "";
       const existing = activeToolActivities.get(key)?.activity || {};
@@ -3547,7 +5346,7 @@ ProjectMgr discipline:
       if (!looksLikeResult) return false;
 
       const result = payload?.tool_result || payload?.result || payload?.output || payload?.content || payload?.message?.content || payload;
-      const toolName = payload?.tool_name || payload?.name || payload?.message?.name || "tool";
+      const toolName = toolNameFromPayload(payload);
       const callId = payload?.tool_call_id || payload?.call_id || payload?.id;
       const key = callId || `${toolName}-${genericEventCount}`;
       const existing = activeToolActivities.get(key)?.activity || {};
@@ -3595,16 +5394,23 @@ ProjectMgr discipline:
           }
         }
       }
-      if (!eventType) return genericEventCount < 3;
+      if (!eventType) return false;
       if (/delta|chunk|token/i.test(eventType)) return false;
+      if (/^response\.output_item\./.test(eventType)) return false;
+      if (/^(response|run)\.(created|queued|started|in_progress|completed)$/.test(eventType)) return false;
       return /created|queued|started|in_progress|completed|failed|requires_action|tool|function|run|step|message/i.test(eventType);
     }
 
     function handleAgentEvent(payload) {
       if (!payload || typeof payload !== "object") return;
+      const runId = payload?.run_id || payload?.id;
+      if (runId && /run/.test(String(payloadEventName(payload) || payload?.object || "run"))) {
+        currentRunId = String(runId);
+      }
       if (handleReasoningEvent(payload)) return;
       if (handleSubagentEvent(payload)) return;
       if (handleNativeHermesToolEvent(payload)) return;
+      handleUsageEvent(payload);
       if (handleRunCompletedEvent(payload)) return;
       if (handleLifecycleEvent(payload)) return;
       if (handleToolCallEvent(payload)) return;
@@ -3637,7 +5443,7 @@ ProjectMgr discipline:
             query: text,
             project_code: currentActiveProject?.code,
             context: currentActiveProject ? `Project ${currentActiveProject.code}: ${currentActiveProject.goal || ""}` : "",
-            limit: 5,
+            limit: 1,
           }),
         });
         const payload = await response.json();
@@ -3646,23 +5452,23 @@ ProjectMgr discipline:
           return;
         }
         const lines = [
-          "ProjectMgr recalled potentially relevant experience. Consider it, but verify against the current task before using it:",
+          "Relevant ProjectMgr memory, verify before use:",
         ];
-        payload.matches.slice(0, 5).forEach((item, index) => {
-          const text = item.message_to_project_manager || item.summary || item.user_note || "";
+        payload.matches.slice(0, 1).forEach((item, index) => {
+          const text = compactText(item.message_to_project_manager || item.summary || item.user_note || "", 260);
           lines.push(`${index + 1}. ${text}`);
           if (Array.isArray(item.trigger_keywords) && item.trigger_keywords.length) {
-            lines.push(`   triggers: ${item.trigger_keywords.slice(0, 8).join(", ")}`);
+            lines.push(`   triggers: ${item.trigger_keywords.slice(0, 4).join(", ")}`);
           }
         });
         if (Array.isArray(payload.avoid_records) && payload.avoid_records.length) {
-          lines.push("Avoid records to keep in mind:");
-          payload.avoid_records.slice(0, 3).forEach((item) => {
-            const text = item.feedback || item.source_experience?.summary || item.source_experience?.message_to_project_manager || "";
+          lines.push("Avoid:");
+          payload.avoid_records.slice(0, 1).forEach((item) => {
+            const text = compactText(item.feedback || item.source_experience?.summary || item.source_experience?.message_to_project_manager || "", 180);
             if (text) lines.push(`- ${text}`);
           });
         }
-        recalledExperiencePrompt = lines.join("\n");
+        recalledExperiencePrompt = compactText(lines.join("\n"), EXPERIENCE_RECALL_MAX_CHARS);
       } catch {
         recalledExperiencePrompt = "";
       }
@@ -3671,24 +5477,26 @@ ProjectMgr discipline:
     function activeProjectSystemSummary() {
       if (!currentActiveProject) return "";
       const current = currentActiveProject.current_step;
-      const counts = currentActiveProject.step_counts || {};
       return [
-        "Current ProjectMgr summary from frontend cache:",
-        `- code: ${currentActiveProject.code || ""}`,
-        `- title: ${currentActiveProject.title || ""}`,
-        `- goal: ${currentActiveProject.goal || ""}`,
-        `- status: ${currentActiveProject.status || ""}`,
-        `- workspace: ${currentActiveProject.workspace || ""}`,
-        current ? `- current_step: ${current.title || current.step_id || ""} (${current.status || ""})` : "- current_step: none",
-        `- step_counts: ${JSON.stringify(counts)}`,
-        "Use this cached summary first. Only call ProjectMgr.get_project_progress_card if you need details not present here.",
+        "ProjectMgr cache:",
+        `code=${currentActiveProject.code || ""}; status=${currentActiveProject.status || ""}`,
+        `goal=${compactText(currentActiveProject.goal || "", 220)}`,
+        `workspace=${currentActiveProject.workspace || ""}`,
+        current ? `current=${compactText(current.title || current.step_id || "", 140)} (${current.status || ""})` : "current=none",
+        "Use cache first; call ProjectMgr details only if required.",
       ].join("\n");
     }
 
     function buildRequestMessages() {
-      const chatMessages = messages
+      const lastUserMessage = [...messages]
+        .reverse()
+        .find((message) => message.role === "user" && message.content && message.content !== "Thinking...");
+      const chatMessages = lastUserMessage
+        ? [{ role: "user", content: lastUserMessage.content }]
+        : messages
         .filter((message) => message.role === "user" || message.role === "assistant")
         .filter((message) => message.content !== "Thinking...")
+        .slice(-1)
         .map((message) => ({ role: message.role, content: message.content }));
       const projectSummary = activeProjectSystemSummary();
       const systemContent = [
@@ -3697,7 +5505,7 @@ ProjectMgr discipline:
         recalledExperiencePrompt,
       ].filter(Boolean).join("\n\n");
       return [
-        { role: "system", content: systemContent },
+        { role: "system", content: compactText(systemContent, SYSTEM_PROMPT_MAX_CHARS) },
         ...chatMessages,
       ];
     }
@@ -3709,6 +5517,10 @@ ProjectMgr discipline:
       }));
     }
 
+    function hasPendingRequest() {
+      return Boolean(localStorage.getItem(PENDING_REQUEST_KEY));
+    }
+
     function clearPendingRequest() {
       localStorage.removeItem(PENDING_REQUEST_KEY);
     }
@@ -3716,9 +5528,13 @@ ProjectMgr discipline:
     function restorePendingRequest() {
       const rawPending = localStorage.getItem(PENDING_REQUEST_KEY);
       if (!rawPending) return;
+      const hasInterruptedNotice = messages.some((message) => (
+        message?.role === "assistant"
+        && String(message.content || "").includes("interrupted")
+      ));
       try {
         const pending = JSON.parse(rawPending);
-        if (typeof pending.content === "string" && pending.content.trim()) {
+        if (!hasInterruptedNotice && typeof pending.content === "string" && pending.content.trim()) {
           const pendingDisplay = pending.content.startsWith("VAOFORCE_CONFIRM_EXECUTION")
             ? "确认执行"
             : pending.content.startsWith("VAOFORCE_CANCEL_EXECUTION")
@@ -3768,11 +5584,20 @@ ProjectMgr discipline:
       const decoder = new TextDecoder();
       let buffer = "";
       while (true) {
+        if (stopRequested) {
+          try {
+            await reader.cancel();
+          } catch {
+            // The fetch may already be aborted.
+          }
+          break;
+        }
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         buffer = parseSseChunk(buffer, onEvent);
       }
+      if (stopRequested) return;
       buffer += decoder.decode();
       if (buffer.trim()) parseSseChunk(`${buffer}\n\n`, onEvent);
     }
@@ -3785,20 +5610,53 @@ ProjectMgr discipline:
 
     function updateStreamingAssistantMessage(content) {
       const shouldFollow = isNearBottom();
-      const lastMessage = messages[messages.length - 1];
-      if (lastMessage?.role === "assistant" && lastMessage.streaming) {
-        lastMessage.content = content;
-        lastMessage.agentName = lastMessage.agentName || "Hermes";
+      if (content && content.trim()) {
+        suppressMatchingReasoningSummary(content);
+        stopThinkingTimer();
+      }
+      const lastTurnIndex = lastCurrentTurnMessageIndex();
+      const lastTurnMessage = messages[lastTurnIndex];
+      const fallbackIndex = messageIndexById(currentStreamingAssistantMessageId);
+      const fallbackMessage = messages[fallbackIndex];
+      const assistantIndex = lastTurnMessage?.role === "assistant" ? lastTurnIndex : fallbackIndex;
+      const assistantMessage = messages[assistantIndex];
+      const canUpdateCurrentSegment = assistantMessage?.role === "assistant"
+        && assistantMessage.turnId === currentTurnId
+        && (lastTurnMessage?.role === "assistant" || !hasCurrentTurnMessageAfter(assistantIndex));
+      if (canUpdateCurrentSegment) {
+        assistantMessage.content = content;
+        assistantMessage.streaming = true;
+        assistantMessage.agentName = assistantMessage.agentName || "Hermes";
+        currentStreamingAssistantMessageId = assistantMessage.id;
       } else {
-        messages.push({
+        if (fallbackMessage?.role === "assistant") {
+          fallbackMessage.streaming = false;
+        }
+        const message = {
+          id: createMessageId("assistant"),
           role: "assistant",
           content,
           streaming: true,
           agentName: "Hermes",
-        });
+          turnId: currentTurnId,
+        };
+        currentStreamingAssistantMessageId = message.id;
+        messages.splice(currentTurnInsertIndex(), 0, message);
       }
       renderMessages();
       if (shouldFollow) requestAnimationFrame(scrollToBottom);
+    }
+
+    function flushStreamingRenderer() {
+      if (streamingRenderTimer) window.clearTimeout(streamingRenderTimer);
+      streamingRenderTimer = null;
+      if (streamingRenderQueue) {
+        streamingSegmentContent += streamingRenderQueue;
+        streamingRenderedContent += streamingRenderQueue;
+        streamingRenderQueue = "";
+        updateStreamingAssistantMessage(streamingSegmentContent);
+      }
+      resolveStreamingDrain();
     }
 
     function resetStreamingRenderer() {
@@ -3806,12 +5664,43 @@ ProjectMgr discipline:
       streamingRenderTimer = null;
       streamingRenderQueue = "";
       streamingRenderedContent = "";
+      streamingSegmentContent = "";
       resolveStreamingDrain();
     }
 
+    function normalizeStreamingDelta(delta) {
+      const text = String(delta || "");
+      if (!text) return "";
+      const turnAssistantText = currentTurnAssistantText();
+      const renderedTurnText = `${turnAssistantText}${streamingRenderQueue}`;
+      // Some Hermes/Runs event shapes carry the accumulated assistant text
+      // instead of a token delta. Render only the suffix so one reply stays in
+      // one bubble and does not grow into repeated snapshots.
+      if (renderedTurnText && text.startsWith(renderedTurnText)) {
+        return text.slice(renderedTurnText.length);
+      }
+      if (renderedTurnText && renderedTurnText.startsWith(text)) {
+        return "";
+      }
+      if (streamingSegmentContent && text.startsWith(streamingSegmentContent)) {
+        return text.slice(streamingSegmentContent.length);
+      }
+      if (streamingSegmentContent && streamingSegmentContent.startsWith(text)) {
+        return "";
+      }
+      if (streamingRenderedContent && text.startsWith(streamingRenderedContent)) {
+        return text.slice(streamingRenderedContent.length);
+      }
+      if (streamingRenderedContent && streamingRenderedContent.startsWith(text)) {
+        return "";
+      }
+      return text;
+    }
+
     function queueStreamingDelta(delta) {
-      if (!delta) return;
-      streamingRenderQueue += delta;
+      const normalizedDelta = normalizeStreamingDelta(delta);
+      if (!normalizedDelta) return;
+      streamingRenderQueue += normalizedDelta;
       if (streamingRenderTimer) return;
 
       const drain = () => {
@@ -3845,8 +5734,9 @@ ProjectMgr discipline:
         }
         const nextChunk = streamingRenderQueue.slice(0, chunkSize);
         streamingRenderQueue = streamingRenderQueue.slice(chunkSize);
+        streamingSegmentContent += nextChunk;
         streamingRenderedContent += nextChunk;
-        updateStreamingAssistantMessage(streamingRenderedContent);
+        updateStreamingAssistantMessage(streamingSegmentContent);
         streamingRenderTimer = window.setTimeout(drain, delay);
       };
 
@@ -3860,27 +5750,87 @@ ProjectMgr discipline:
 
     async function finishStreamingAssistantMessage() {
       await waitForStreamingDrain();
-      const lastMessage = messages[messages.length - 1];
-      if (lastMessage?.role === "assistant" && lastMessage.streaming) {
-        lastMessage.streaming = false;
-        if (!lastMessage.content.trim()) {
-          lastMessage.content = "(No text returned)";
+      stopThinkingTimer();
+      let assistantIndex = messageIndexById(currentStreamingAssistantMessageId);
+      let assistantMessage = messages[assistantIndex];
+      if (assistantMessage?.role !== "assistant") {
+        assistantIndex = lastCurrentTurnAssistantIndex({ requireStreaming: true });
+        assistantMessage = messages[assistantIndex];
+      }
+      if (assistantMessage?.role !== "assistant") {
+        assistantIndex = lastCurrentTurnAssistantIndex({ requireContent: true });
+        assistantMessage = messages[assistantIndex];
+      }
+      if (assistantMessage?.role === "assistant") {
+        if (assistantMessage.streaming && !assistantMessage.content.trim() && hasCurrentTurnMessageAfter(assistantIndex)) {
+          messages.splice(assistantIndex, 1);
+          currentStreamingAssistantMessageId = null;
+          streamingRenderedContent = "";
+          streamingSegmentContent = "";
+          renderMessages();
+          return;
         }
-        const elapsedMs = currentTurnStartedAt ? Date.now() - currentTurnStartedAt : undefined;
-        lastMessage.meta = {
+        assistantMessage.streaming = false;
+        if (!assistantMessage.content.trim()) {
+          const previousAssistantIndex = lastCurrentTurnAssistantIndex({ requireContent: true });
+          if (previousAssistantIndex >= 0 && previousAssistantIndex !== assistantIndex) {
+            messages.splice(assistantIndex, 1);
+            assistantIndex = previousAssistantIndex > assistantIndex ? previousAssistantIndex - 1 : previousAssistantIndex;
+            assistantMessage = messages[assistantIndex];
+            if (assistantMessage?.role === "assistant") {
+              assistantMessage.streaming = false;
+            }
+          } else {
+            assistantMessage.content = "(No text returned)";
+          }
+        }
+        if (assistantMessage.content && assistantMessage.content !== "(No text returned)") {
+          suppressMatchingReasoningSummary(assistantMessage.content);
+        }
+        const rawElapsedMs = currentTurnStartedAt ? Date.now() - currentTurnStartedAt : undefined;
+        const thinkingMs = totalDurationMs(currentTurnThinkingDurations);
+        const elapsedMs = Number.isFinite(rawElapsedMs) ? Math.max(0, rawElapsedMs - thinkingMs) : undefined;
+        assistantMessage.meta = {
           elapsed_ms: elapsedMs,
+          thinking_ms: thinkingMs,
           context_tokens: contextTokensFromUsage(currentTurnUsage),
           tool_durations: summarizeToolDurations(currentTurnToolDurations),
           usage: currentTurnUsage,
         };
         renderMessages();
       }
+      currentStreamingAssistantMessageId = null;
+      streamingRenderedContent = "";
+      streamingSegmentContent = "";
     }
 
     async function sendMessage(content, displayContent = null) {
+      if (isSending) {
+        await stopCurrentRun();
+        return;
+      }
       const text = content.trim();
       if (!text) return;
+      if (
+        !displayContent
+        && !currentActiveProject
+        && !projectStartSuggested
+        && !text.startsWith("VAOFORCE_")
+        && looksLikeComplexTask(text)
+      ) {
+        showStartProjectModal({
+          ...inferProjectInfoFromPrompt(text),
+          initialPrompt: text,
+          suggested: true,
+        });
+        return;
+      }
+      if (text.length > 30000) {
+        showToast("Message is very large; consider saving logs as an artifact next time");
+      }
 
+      isSending = true;
+      currentTurnUserText = text;
       messages.push({ role: "user", content: text, displayContent });
       inputEl.value = "";
       saveMessages();
@@ -3888,8 +5838,12 @@ ProjectMgr discipline:
       requestAnimationFrame(scrollToBottom);
 
       sendEl.disabled = true;
-      messages.push({ role: "assistant", content: "Thinking..." });
-      renderMessages();
+      inputEl.disabled = true;
+      sendEl.textContent = "Stop";
+      sendEl.disabled = false;
+      stopRequested = false;
+      currentRunId = null;
+      currentTurnId = createMessageId("turn");
       savePendingRequest(text);
       activeToolActivities = new Map();
       lastToolActivityKeyByName = new Map();
@@ -3898,16 +5852,22 @@ ProjectMgr discipline:
       currentTurnStartedAt = Date.now();
       currentTurnUsage = null;
       currentTurnToolDurations = [];
-      currentTurnToolDurationKeys = new Set();
+      currentTurnToolDurationsByKey = new Map();
+      currentTurnThinkingDurations = [];
+      currentThinkingStartedAt = null;
+      activeThinkingActivityMessageId = null;
+      currentStreamAbortController = new AbortController();
 
       try {
         await recallProjectExperienceForPrompt(text);
         const response = await fetch("/api/chat/stream", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: currentStreamAbortController.signal,
           body: JSON.stringify({
             messages: buildRequestMessages(),
             session_id: getHermesSessionId(),
+            use_runs: true,
           }),
         });
         if (!response.ok) {
@@ -3916,19 +5876,14 @@ ProjectMgr discipline:
         }
 
         resetStreamingRenderer();
-        messages[messages.length - 1] = {
-          role: "assistant",
-          content: "",
-          streaming: true,
-          agentName: "Hermes",
-        };
-        renderMessages();
         await readStreamingResponse(response, (event) => {
+          if (stopRequested) return;
           if (event.type === "delta" || event.type === "raw") {
             queueStreamingDelta(event.content || "");
             return;
           }
           if (event.type === "event") {
+            flushStreamingRenderer();
             handleAgentEvent(event.payload);
             requestAnimationFrame(scrollToBottom);
             return;
@@ -3941,29 +5896,96 @@ ProjectMgr discipline:
         clearPendingRequest();
       } catch (error) {
         resetStreamingRenderer();
-        if (
-          messages[messages.length - 1]?.content === "Thinking..." ||
-          messages[messages.length - 1]?.content === ""
-        ) {
-          messages.pop();
+        const assistantIndex = messageIndexById(currentStreamingAssistantMessageId);
+        const assistantMessage = messages[assistantIndex];
+        if (assistantMessage?.role === "assistant") {
+          if (assistantMessage.content === "Thinking..." || assistantMessage.content === "") {
+            messages.splice(assistantIndex, 1);
+          } else {
+            assistantMessage.streaming = false;
+          }
         }
-        messages.push({ role: "error", content: error.message || String(error), agentName: "System" });
-        insertActivityMessage({
-          kind: "error",
-          title: "Agent failed",
-          badge: "error",
-          summary: error.message || String(error),
-        });
+        if (stopRequested || error?.name === "AbortError") {
+          messages.push({ role: "assistant", content: "Run stopped.", agentName: "System" });
+        } else {
+          messages.push({ role: "error", content: error.message || String(error), agentName: "System" });
+          insertActivityMessage({
+            kind: "error",
+            title: "Agent failed",
+            badge: "error",
+            summary: error.message || String(error),
+          });
+        }
         if (!pageIsUnloading) clearPendingRequest();
       } finally {
+        isSending = false;
+        stopRequested = false;
+        currentStreamAbortController = null;
+        currentRunId = null;
+        currentTurnUserText = "";
         sendEl.disabled = false;
+        sendEl.textContent = "Send";
+        inputEl.disabled = false;
         refreshActiveProject();
         saveMessages();
         renderMessages();
+        currentStreamingAssistantMessageId = null;
+        currentTurnId = null;
+        currentThinkingStartedAt = null;
+        activeThinkingActivityMessageId = null;
+        projectStartSuggested = false;
+        inputEl.focus();
+      }
+    }
+
+    async function stopCurrentRun() {
+      if (stopRequested) {
+        showToast("Stop already requested");
+        return;
+      }
+      stopRequested = true;
+      if (currentStreamAbortController) {
+        currentStreamAbortController.abort();
+      }
+      sendEl.disabled = true;
+      sendEl.textContent = "Stopping...";
+      try {
+        const response = await fetch("/api/chat/stop", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            session_id: getHermesSessionId(),
+            run_id: currentRunId,
+          }),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok && response.status !== 404) {
+          throw new Error(payload.error || "Failed to stop run");
+        }
+        const reason = response.ok
+          ? "用户取消请求，未完成的任务已标记为 blocked。"
+          : "用户取消请求；没有找到活动运行，未完成的本地任务已标记为 blocked。";
+        markUnfinishedToolActivitiesBlocked(reason);
+        insertActivityMessage({
+          kind: "error",
+          title: "用户取消请求",
+          badge: "cancelled",
+          summary: reason,
+        });
+      } catch (error) {
+        showToast(error.message || String(error));
+      } finally {
+        sendEl.disabled = false;
+        sendEl.textContent = "Stop";
       }
     }
 
     function sendConfirmationDecision(id, approved) {
+      if (isSending) {
+        showToast("Wait for the current reply to finish before confirming");
+        renderMessages();
+        return;
+      }
       const confirmation = confirmationRequests.get(id);
       if (!confirmation) {
         showToast("Confirmation request expired");
@@ -4020,25 +6042,99 @@ ProjectMgr discipline:
 
     document.getElementById("compose").addEventListener("submit", (event) => {
       event.preventDefault();
+      if (isSending) {
+        stopCurrentRun();
+        return;
+      }
       sendMessage(inputEl.value);
     });
 
     inputEl.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
+        if (isSending) {
+          stopCurrentRun();
+          return;
+        }
         sendMessage(inputEl.value);
       }
     });
 
     document.getElementById("clear").addEventListener("click", async () => {
+      if (isSending) {
+        showToast("Agent is still working");
+        return;
+      }
+      const clearButton = document.getElementById("clear");
+      clearButton.disabled = true;
+      clearButton.textContent = "Compressing...";
+      let compressionPayload = null;
+      try {
+        compressionPayload = await compressHermesSession();
+      } catch (error) {
+        showToast(error.message || String(error));
+        clearButton.disabled = false;
+        clearButton.innerHTML = '<span class="button-icon" aria-hidden="true">↯</span> Compress Chat';
+        return;
+      }
       messages = [];
       confirmationStates = {};
       saveConfirmationStates();
       clearPendingRequest();
-      await resetHermesSession();
+      const assistantText = compressionPayload?.session_id
+        ? `Hermes context compressed. Continuing in session ${compressionPayload.session_id}.`
+        : "Hermes context compressed. Continuing with the same session.";
+      messages.push({
+        role: "assistant",
+        content: assistantText,
+        agentName: "System",
+      });
       saveMessages();
       renderMessages();
-      showToast("Chat cleared");
+      clearButton.disabled = false;
+      clearButton.innerHTML = '<span class="button-icon" aria-hidden="true">↯</span> Compress Chat';
+      showToast("Context compressed");
+    });
+
+    projectStartButtonEl.addEventListener("click", () => {
+      if (isSending) {
+        showToast("Agent is still working");
+        return;
+      }
+      if (currentActiveProject) {
+        showToast("Exit the current project before starting a new one");
+        return;
+      }
+      showStartProjectModal();
+    });
+    projectStartCancelEl.addEventListener("click", cancelStartProjectModal);
+    projectStartConfirmEl.addEventListener("click", requestStartProject);
+    projectStartModalEl.addEventListener("click", (event) => {
+      if (event.target === projectStartModalEl) hideStartProjectModal();
+    });
+    projectStartCodeEl.addEventListener("keydown", (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+        event.preventDefault();
+        requestStartProject();
+      }
+    });
+    projectStartGoalEl.addEventListener("keydown", (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+        event.preventDefault();
+        requestStartProject();
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      if (sessionSwitchModalEl.classList.contains("show")) hideSessionSwitchModal();
+      if (projectStartModalEl.classList.contains("show")) hideStartProjectModal();
+      if (projectExitModalEl.classList.contains("show")) hideExitProjectModal();
+      if (projectHistoryModalEl.classList.contains("show")) hideProjectHistoryModal();
+      if (managerMessageModalEl.classList.contains("show")) hideManagerMessageModal();
+      if (experienceFeedbackModalEl.classList.contains("show")) {
+        pendingExperienceFeedback = null;
+        hideExperienceFeedbackModal();
+      }
     });
 
     messagesEl.addEventListener("click", (event) => {
@@ -4061,16 +6157,53 @@ ProjectMgr discipline:
     });
 
     themeButton.addEventListener("click", toggleTheme);
+    sessionNewButtonEl.addEventListener("click", async () => {
+      if (isSending) {
+        showToast("Agent is still working");
+        return;
+      }
+      sessionNewButtonEl.disabled = true;
+      try {
+        await createHermesSession();
+        showToast("New Hermes session created");
+      } catch (error) {
+        showToast(error.message || String(error));
+      } finally {
+        sessionNewButtonEl.disabled = false;
+      }
+    });
+    sessionSwitchButtonEl.addEventListener("click", showSessionSwitchModal);
+    sessionSwitchCloseEl.addEventListener("click", hideSessionSwitchModal);
+    sessionSwitchModalEl.addEventListener("click", (event) => {
+      if (event.target === sessionSwitchModalEl) hideSessionSwitchModal();
+    });
+    sessionSwitchBodyEl.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-switch-session]");
+      if (!button) return;
+      switchHermesSession(button.dataset.switchSession);
+    });
     projectStripEl.addEventListener("click", (event) => {
       const exitButton = event.target.closest("#project-exit");
       if (exitButton) showExitProjectModal();
       const talkButton = event.target.closest("#project-talk");
       if (talkButton) showProjectManagerMessageModal();
+      const historyButton = event.target.closest("#project-history");
+      if (historyButton) showProjectHistoryModal();
     });
     projectExitCancelEl.addEventListener("click", hideExitProjectModal);
     projectExitConfirmEl.addEventListener("click", requestExitCurrentProject);
     projectExitModalEl.addEventListener("click", (event) => {
       if (event.target === projectExitModalEl) hideExitProjectModal();
+    });
+    projectHistoryCloseEl.addEventListener("click", hideProjectHistoryModal);
+    projectHistoryModalEl.addEventListener("click", (event) => {
+      if (event.target === projectHistoryModalEl) hideProjectHistoryModal();
+    });
+    projectHistoryBodyEl.addEventListener("click", (event) => {
+      const filterButton = event.target.closest("[data-history-filter]");
+      if (!filterButton || !currentProjectHistory) return;
+      currentProjectHistoryFilter = filterButton.dataset.historyFilter || "all";
+      renderProjectHistory(currentProjectHistory, currentProjectHistoryFilter);
     });
     managerMessageCancelEl.addEventListener("click", () => {
       pendingManagerMessage = null;
@@ -4083,10 +6216,36 @@ ProjectMgr discipline:
         hideManagerMessageModal();
       }
     });
+    experienceRatingPositiveEl.addEventListener("click", () => setExperienceRating("positive"));
+    experienceRatingNegativeEl.addEventListener("click", () => setExperienceRating("negative"));
+    experienceScoreEl.addEventListener("input", () => {
+      experienceScoreValueEl.textContent = experienceScoreEl.value;
+    });
+    experienceFeedbackCancelEl.addEventListener("click", () => {
+      pendingExperienceFeedback = null;
+      hideExperienceFeedbackModal();
+    });
+    experienceFeedbackSubmitEl.addEventListener("click", submitExperienceFeedback);
+    experienceFeedbackModalEl.addEventListener("click", (event) => {
+      if (event.target === experienceFeedbackModalEl) {
+        pendingExperienceFeedback = null;
+        hideExperienceFeedbackModal();
+      }
+    });
     messagesEl.addEventListener("scroll", updateScrollButton);
     scrollBottomButton.addEventListener("click", scrollToBottom);
+    window.addEventListener("beforeunload", (event) => {
+      if (!isSending && !hasPendingRequest()) return;
+      event.preventDefault();
+      event.returnValue = "Agent is still responding. Refreshing now will interrupt the stream.";
+    });
     window.addEventListener("pagehide", () => {
       pageIsUnloading = true;
+      if (persistMessagesTimer) {
+        window.clearTimeout(persistMessagesTimer);
+        persistMessagesTimer = null;
+      }
+      saveMessages();
     });
 
     applyTheme(localStorage.getItem(THEME_KEY) || "light");

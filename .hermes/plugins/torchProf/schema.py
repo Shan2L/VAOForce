@@ -1,5 +1,5 @@
 GET_BENCH_SERVE_EXAMPLE_CONFIG_SCHEMA = {
-    "name": "get_bench_serve_example_config",
+    "name": "get_torch_profile_bench_serve_example_config",
     "description": "Return example serve_cfg and bench_cfg for the torch profiling workflow.",
     "parameters": {"type": "object", "properties": {}},
 }
@@ -8,9 +8,10 @@ GET_BENCH_SERVE_EXAMPLE_CONFIG_SCHEMA = {
 GET_TORCH_PROFILER_EXAMPLE_CONFIG_SCHEMA = {
     "name": "get_torch_profiler_example_config",
     "description": (
-        "Return example profiler_cfg for torch profiler. Tell the user not to change "
-        "torch_profiler_dir unless they also update mount/output collection paths; "
-        "otherwise profiler traces may not be found."
+        "Return example profiler_cfg for torch profiler, including TraceLens graph "
+        "capture keys when supported by the vLLM build. Tell the user not to change "
+        "torch_profiler_dir or capture_torch_profiler_dir unless they also update "
+        "mount/output collection paths; otherwise profiler traces may not be found."
     ),
     "parameters": {"type": "object", "properties": {}},
 }
@@ -20,10 +21,10 @@ VLLM_TORCH_PROFILING_SCHEMA = {
     "name": "vllm_torch_profiling",
     "description": (
         "Start a vLLM serve + benchmark workflow with torch profiler enabled. "
-        "The tool returns immediately with workflow_pid and status_file. Before "
-        "calling, show the full parameters to the user and execute only after "
-        "explicit confirmation. Important: warn the user not to change "
-        "torch_profiler_dir unless they know how traces will be collected."
+        "Before calling, ask the user to choose profiling_execution_mode=eager or graph. "
+        "Eager mode adds --enforce-eager. Graph mode requires the TraceLens vLLM patch "
+        "before capture_torch_profiler_dir can be used. The tool returns immediately "
+        "with workflow_pid and status_file after explicit confirmation."
     ),
     "parameters": {
         "type": "object",
@@ -50,6 +51,15 @@ VLLM_TORCH_PROFILING_SCHEMA = {
                 "description": "Container log directory.",
                 "default": "/app/VAOForce/workdir",
             },
+            "profiling_execution_mode": {
+                "type": "string",
+                "enum": ["eager", "graph"],
+                "description": (
+                    "Required user choice before profiling. Use eager to add --enforce-eager. "
+                    "Use graph to keep CUDA/HIP graph replay enabled; graph mode requires "
+                    "TraceLens vLLM patch support for capture_torch_profiler_dir."
+                ),
+            },
             "serve_cfg": {
                 "type": "object",
                 "description": "vLLM serve CLI flags. Keys start with '-' or '--'. Numeric values should be JSON numbers.",
@@ -66,8 +76,11 @@ VLLM_TORCH_PROFILING_SCHEMA = {
                 "type": "object",
                 "description": (
                     "Torch profiler config keys without '-' prefix. They become "
-                    "--profiler-config.<key>. Do not change torch_profiler_dir unless "
-                    "the trace output path is also updated; changing it may make traces unavailable."
+                    "--profiler-config.<key>. Defaults may include TraceLens graph capture keys "
+                    "capture_torch_profiler_dir and detailed_trace_annotation. These require "
+                    "a patched vLLM build. Do not change torch_profiler_dir or "
+                    "capture_torch_profiler_dir unless the trace output path is also updated; "
+                    "changing them may make traces unavailable."
                 ),
                 "additionalProperties": True,
             },
@@ -89,6 +102,7 @@ VLLM_TORCH_PROFILING_SCHEMA = {
             "container_name",
             "model_name",
             "model_path",
+            "profiling_execution_mode",
             "confirmed",
             "confirmation_summary",
         ],

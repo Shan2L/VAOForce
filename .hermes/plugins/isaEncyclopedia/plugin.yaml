@@ -1,0 +1,6 @@
+name: isaEncyclopedia
+version: "0.1.0"
+description: >-
+  AMD ISA encyclopedia and lookup tools. Short name isaEnc. Builds SQLite
+  indexes from RDNA ISA PDFs and returns source-backed instruction snippets
+  for rocProf, ATT, and PC sampling analysis.

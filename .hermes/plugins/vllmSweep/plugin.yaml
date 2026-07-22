@@ -1,0 +1,3 @@
+name: vllmSweep
+version: "1.0.0"
+description: vLLM parameter sweep and cascade tuning tools for VAOForce containers.

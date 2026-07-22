@@ -1,3 +1,3 @@
 name: kernelLab
 version: "0.1.0"
-description: Kernel optimization lab workspace, correctness, and benchmark tools for VAOForce.
+description: KernelLab owns KDA-style kernel task workspaces, candidate generation/editing, correctness validation, benchmarking, profiling evidence, and promotion decisions. Use codeScope first for vLLM source analysis and runtime signature capture, then create a kernelLab task from the op_report.

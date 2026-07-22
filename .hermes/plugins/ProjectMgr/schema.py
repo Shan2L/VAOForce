@@ -201,8 +201,8 @@ RATE_PROJECT_EXPERIENCE_SCHEMA = {
 }
 
 
-SPEAK_TO_PROJECT_MANAGER_SCHEMA = {
-    "name": "speak_to_project_manager",
+TALK_TO_PROJECT_MANAGER_SCHEMA = {
+    "name": "talk_to_project_manager",
     "description": "Archive a user message to ProjectMgr experience for later validation without closing the project.",
     "parameters": {
         "type": "object",
@@ -213,6 +213,13 @@ SPEAK_TO_PROJECT_MANAGER_SCHEMA = {
         },
         "required": ["message"],
     },
+}
+
+
+SPEAK_TO_PROJECT_MANAGER_SCHEMA = {
+    **TALK_TO_PROJECT_MANAGER_SCHEMA,
+    "name": "speak_to_project_manager",
+    "description": "Deprecated alias for talk_to_project_manager.",
 }
 
 

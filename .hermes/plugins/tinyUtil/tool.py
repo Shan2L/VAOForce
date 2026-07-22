@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 import time
@@ -9,9 +10,30 @@ import uuid
 from pathlib import PurePosixPath
 
 from vaoforce_common import vaoforce_workspace
-from vaoforce_common.docker_runtime import container_exec_async, container_pid_status
+from vaoforce_common.docker_runtime import (
+    container_exec_async,
+    container_pid_status,
+    get_docker_client,
+)
 
 DEFAULT_VLLM_SOURCE_DIR = "/app/vllm"
+TRACE_LENS_VLLM_PATCH_BASE_URL = (
+    "https://raw.githubusercontent.com/AMD-AGI/TraceLens/main/"
+    "examples/custom_workflows/inference_analysis/vllm_patches"
+)
+SUPPORTED_TRACELENS_VLLM_PATCHES = {
+    "v0.14.0",
+    "v0.15.0",
+    "v0.16.0",
+    "v0.17.0",
+    "v0.18.0",
+    "v0.19.0",
+    "v0.20.0",
+    "v0.21.0",
+    "v0.22.0",
+    "v0.23.0",
+    "v0.24.0",
+}
 
 
 def validate_confirmation(params: dict, action: str = "run") -> str | None:
@@ -43,6 +65,153 @@ def normalize_vllm_source_dir(source_dir: str | None) -> tuple[str, str | None]:
             ),
         )
     return requested, None
+
+
+def patch_version_from_vllm_version(version: str | None) -> str | None:
+    if not version:
+        return None
+    match = re.search(r"(\d+\.\d+)", str(version))
+    if not match:
+        return None
+    return f"v{match.group(1)}.0"
+
+
+def tracelens_patch_url(version: str) -> str:
+    clean = version if version.startswith("v") else f"v{version}"
+    return f"{TRACE_LENS_VLLM_PATCH_BASE_URL}/config_vllm_{clean}.patch"
+
+
+def check_tracelens_vllm_patch(params, **kwargs):
+    del kwargs
+    container_name = params.get("container_name")
+    if not container_name:
+        return json.dumps({"success": False, "error": "container_name is required"})
+    source_dir = params.get("source_dir") or ""
+    python_executable = params.get("python_executable") or "python3"
+    script = r"""
+set -euo pipefail
+python_exe=__PYTHON_EXE__
+source_dir=__SOURCE_DIR__
+$python_exe - <<'PY'
+import importlib.util
+import json
+import os
+import pathlib
+import subprocess
+
+source_dir = os.environ.get("SOURCE_DIR", "")
+spec = importlib.util.find_spec("vllm")
+payload = {"success": True}
+if not spec or not spec.origin:
+    payload.update({"patched": False, "error": "vLLM import spec not found"})
+    print(json.dumps(payload, ensure_ascii=False))
+    raise SystemExit(0)
+try:
+    import vllm
+    payload["vllm_version"] = getattr(vllm, "__version__", None)
+except Exception as exc:
+    payload["vllm_version_error"] = str(exc)
+origin = pathlib.Path(spec.origin).resolve()
+import_repo = origin.parent.parent
+repo = pathlib.Path(source_dir).expanduser() if source_dir else import_repo
+if not (repo / "vllm" / "config" / "profiler.py").exists():
+    repo = import_repo
+payload["import_origin"] = str(origin)
+payload["source_dir"] = str(repo)
+try:
+    payload["git_commit"] = subprocess.check_output(
+        ["git", "-C", str(repo), "rev-parse", "--short", "HEAD"],
+        text=True,
+        stderr=subprocess.DEVNULL,
+    ).strip()
+except Exception:
+    payload["git_commit"] = None
+
+files = {
+    "profiler": repo / "vllm" / "config" / "profiler.py",
+    "gpu_model_runner": repo / "vllm" / "v1" / "worker" / "gpu_model_runner.py",
+    "gpu_worker": repo / "vllm" / "v1" / "worker" / "gpu_worker.py",
+}
+keys = [
+    "capture_torch_profiler_dir",
+    "detailed_trace_annotation",
+    "execution_details",
+    "TraceLens",
+]
+found = {key: False for key in keys}
+matches = []
+for label, path in files.items():
+    if not path.exists():
+        matches.append({"file": str(path), "exists": False})
+        continue
+    for lineno, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        hits = [key for key in keys if key in line]
+        if hits:
+            for key in hits:
+                found[key] = True
+            matches.append({
+                "file": str(path),
+                "line": lineno,
+                "text": line.strip()[:240],
+                "hits": hits,
+            })
+patched = bool(found["capture_torch_profiler_dir"] and found["detailed_trace_annotation"])
+payload.update({
+    "patched": patched,
+    "found": found,
+    "missing_required": [
+        key for key in ("capture_torch_profiler_dir", "detailed_trace_annotation")
+        if not found[key]
+    ],
+    "matches": matches[:80],
+    "next_action": None if patched else {
+        "tool_name": "patch_tracelens_vllm_in_container",
+        "summary": "Apply TraceLens vLLM graph-capture profiling patch before graph-mode profiling.",
+        "parameters": {
+            "container_name": os.environ.get("CONTAINER_NAME"),
+            "source_dir": str(repo),
+            "confirmed": False,
+        },
+    },
+})
+print(json.dumps(payload, ensure_ascii=False))
+PY
+"""
+    command = script.replace("__PYTHON_EXE__", shlex.quote(python_executable)).replace(
+        "__SOURCE_DIR__", shlex.quote(source_dir)
+    )
+    command = (
+        f"export SOURCE_DIR={shlex.quote(source_dir)}; "
+        f"export CONTAINER_NAME={shlex.quote(container_name)}; " + command
+    )
+    try:
+        docker_client = get_docker_client()
+        container = docker_client.containers.get(container_name)
+        result = container.exec_run(f"bash -lc {shlex.quote(command)}")
+        output = (
+            getattr(result, "output", b"").decode("utf-8", errors="replace").strip()
+        )
+        exit_code = getattr(result, "exit_code", 1)
+    except RuntimeError as exc:
+        if "Docker Python SDK is not installed" not in str(exc):
+            raise
+        completed = subprocess.run(
+            ["docker", "exec", container_name, "bash", "-lc", command],
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        output = (completed.stdout + completed.stderr).strip()
+        exit_code = completed.returncode
+    if exit_code != 0:
+        return json.dumps({"success": False, "error": output}, ensure_ascii=False)
+    try:
+        return json.dumps(json.loads(output.splitlines()[-1]), ensure_ascii=False)
+    except (IndexError, json.JSONDecodeError) as exc:
+        return json.dumps(
+            {"success": False, "error": str(exc), "output": output},
+            ensure_ascii=False,
+        )
 
 
 def active_project_code() -> str | None:
@@ -301,6 +470,155 @@ print('vllm', getattr(vllm, '__version__', 'unknown'))
 PY
 echo '[vllm-build] Completed at' "$(date -Is)"
 """
+
+
+def patch_tracelens_vllm_in_container(params, **kwargs):
+    del kwargs
+    validation_error = validate_confirmation(params, "patch vLLM")
+    if validation_error:
+        return validation_error
+    container_name = params.get("container_name")
+    if not container_name:
+        return json.dumps({"success": False, "error": "container_name is required"})
+    source_dir, source_warning = normalize_vllm_source_dir(params.get("source_dir"))
+    python_executable = params.get("python_executable") or "python3"
+    patch_version = params.get("patch_version")
+    patch_url = params.get("patch_url")
+    reinstall = bool(params.get("reinstall"))
+    allow_dev_version_guess = bool(params.get("allow_dev_version_guess"))
+
+    detect_version = (
+        f"{shlex.quote(python_executable)} - <<'PY'\n"
+        "import re\n"
+        "try:\n"
+        "    import vllm\n"
+        "    raw = getattr(vllm, '__version__', '') or ''\n"
+        "except Exception:\n"
+        "    raw = ''\n"
+        "if 'dev' in raw or '+' in raw:\n"
+        "    print('')\n"
+        "    raise SystemExit(0)\n"
+        "m = re.search(r'(\\d+\\.\\d+)', raw)\n"
+        "print(f'v{m.group(1)}.0' if m else '')\n"
+        "PY"
+    )
+    detect_repo = (
+        f"{shlex.quote(python_executable)} - <<'PY'\n"
+        "import importlib.util, pathlib\n"
+        "spec = importlib.util.find_spec('vllm')\n"
+        "if not spec or not spec.origin:\n"
+        "    raise SystemExit('vLLM import spec not found')\n"
+        "print(pathlib.Path(spec.origin).resolve().parent.parent)\n"
+        "PY"
+    )
+    inspect_cmd = (
+        f"{shlex.quote(python_executable)} - <<'PY'\n"
+        "import importlib.util, json, pathlib, subprocess\n"
+        "spec = importlib.util.find_spec('vllm')\n"
+        "payload = {'ok': bool(spec and spec.origin)}\n"
+        "if spec and spec.origin:\n"
+        "    try:\n"
+        "        import vllm\n"
+        "        payload['version'] = getattr(vllm, '__version__', None)\n"
+        "    except Exception as exc:\n"
+        "        payload['version_error'] = str(exc)\n"
+        "    origin = pathlib.Path(spec.origin).resolve()\n"
+        "    repo = origin.parent.parent\n"
+        "    payload.update({'origin': str(origin), 'repo': str(repo)})\n"
+        "    try:\n"
+        "        payload['git_commit'] = subprocess.check_output(['git','-C',str(repo),'rev-parse','--short','HEAD'], text=True).strip()\n"
+        "    except Exception as exc:\n"
+        "        payload['git_error'] = str(exc)\n"
+        "print(json.dumps(payload, ensure_ascii=False))\n"
+        "PY"
+    )
+    script = [
+        "set -euo pipefail",
+        "inspect_json=$(" + inspect_cmd + ")",
+        'echo "inspect_json=$inspect_json"',
+        f"repo={shlex.quote(source_dir)}",
+        'if [ ! -e "$repo/vllm/config/profiler.py" ]; then repo=$('
+        + detect_repo
+        + "); fi",
+        'if [ ! -e "$repo/vllm/config/profiler.py" ]; then echo "Could not find vllm/config/profiler.py"; exit 2; fi',
+        'cd "$repo"',
+        'echo "repo=$repo"',
+        'if grep -q "capture_torch_profiler_dir" vllm/config/profiler.py && grep -q "detailed_trace_annotation" vllm/config/profiler.py; then echo "PATCH_STATUS=already_applied"; exit 0; fi',
+        f"version={shlex.quote(str(patch_version or ''))}",
+        'if [ -z "$version" ]; then version=$(' + detect_version + "); fi",
+        (
+            'if [ -z "$version" ]; then '
+            + (
+                'version="v0.24.0"; echo "DEV_VERSION_GUESS=v0.24.0"; '
+                if allow_dev_version_guess
+                else 'echo "Could not detect a released vLLM version. This looks like a dev build; pass source_dir for the detected repo and explicit patch_version like v0.24.0, or set allow_dev_version_guess=true."; exit 3; '
+            )
+            + "fi"
+        ),
+        'case "$version" in v0.14.0|v0.15.0|v0.16.0|v0.17.0|v0.18.0|v0.19.0|v0.20.0|v0.21.0|v0.22.0|v0.23.0|v0.24.0) ;; *) echo "Unsupported TraceLens vLLM patch version: $version"; exit 4;; esac',
+        f"patch_url={shlex.quote(str(patch_url or ''))}",
+        f'if [ -z "$patch_url" ]; then patch_url="{TRACE_LENS_VLLM_PATCH_BASE_URL}/config_vllm_${{version}}.patch"; fi',
+        'patch_file="/tmp/config_vllm_${version}.patch"',
+        'echo "patch_url=$patch_url"',
+        'export PATCH_URL="$patch_url"',
+        'export PATCH_FILE="$patch_file"',
+        f"{shlex.quote(python_executable)} - <<'PY'\n"
+        "import os\n"
+        "from urllib.request import urlretrieve\n"
+        "url = os.environ['PATCH_URL']\n"
+        "path = os.environ['PATCH_FILE']\n"
+        "urlretrieve(url, path)\n"
+        "print('downloaded=' + path)\n"
+        "PY",
+        'if git apply --check "$patch_file"; then git apply "$patch_file"; else echo "git apply --check failed"; exit 5; fi',
+        'grep -q "capture_torch_profiler_dir" vllm/config/profiler.py',
+        'grep -q "detailed_trace_annotation" vllm/config/profiler.py',
+    ]
+    if reinstall:
+        script.append(
+            f"if [ -f setup.py ]; then {shlex.quote(python_executable)} setup.py develop; "
+            f"else {shlex.quote(python_executable)} -m pip install -e .; fi"
+        )
+    script.extend(['echo "PATCH_STATUS=applied"', 'echo "PATCH_VERSION=$version"'])
+    command = "\n".join(script)
+    docker_client = get_docker_client()
+    container = docker_client.containers.get(container_name)
+    result = container.exec_run(f"bash -lc {shlex.quote(command)}")
+    output = getattr(result, "output", b"").decode("utf-8", errors="replace")
+    exit_code = int(getattr(result, "exit_code", 1))
+    success = exit_code == 0
+    status = (
+        "already_applied"
+        if "PATCH_STATUS=already_applied" in output
+        else "applied" if success else "failed"
+    )
+    if success:
+        record_project_step_best_effort(
+            {
+                "step_id": f"tracelens-vllm-patch-{container_name}",
+                "title": "TraceLens vLLM patch applied",
+                "status": "completed",
+                "summary": f"TraceLens vLLM profiling patch {status} in container {container_name}.",
+                "details": output[-4000:],
+                "tool_refs": [{"tool": "tinyUtil.patch_tracelens_vllm_in_container"}],
+            }
+        )
+    return json.dumps(
+        {
+            "success": success,
+            "container_name": container_name,
+            "source_dir": source_dir,
+            "source_warning": source_warning,
+            "status": status,
+            "exit_code": exit_code,
+            "output": output[-12000:],
+            "notes": [
+                "Restart any running vLLM server so the patched code is imported.",
+                "Then retry torch profiling with capture_torch_profiler_dir and detailed_trace_annotation.",
+            ],
+        },
+        ensure_ascii=False,
+    )
 
 
 def install_vllm_from_source_in_container(params, **kwargs):

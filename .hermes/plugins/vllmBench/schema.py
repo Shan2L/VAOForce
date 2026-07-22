@@ -10,6 +10,71 @@ GET_BENCH_SERVE_EXAMPLE_CONFIG_SCHEMA = {
 }
 
 
+GET_VLLM_BENCHMARK_EXAMPLE_CONFIG_SCHEMA = {
+    "name": "get_vllm_benchmark_example_config",
+    "description": "Return example configs for vllm bench throughput and vllm bench latency.",
+    "parameters": {"type": "object", "properties": {}},
+}
+
+
+BENCH_VLLM_THROUGHPUT_SCHEMA = {
+    "name": "bench_vllm_throughput",
+    "description": (
+        "Run `vllm bench throughput` inside an existing container as a background job. "
+        "This benchmarks offline/end-to-end model throughput without starting a serve endpoint."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "container_name": {"type": "string"},
+            "model": {
+                "type": "string",
+                "description": "Model path/name passed to --model.",
+            },
+            "log_file": {"type": "string"},
+            "bench_cfg": {
+                "type": "object",
+                "description": "vLLM bench throughput CLI flags as key/value pairs. Keys start with '-' or '--'.",
+                "propertyNames": {"pattern": "^-{1,2}[A-Za-z0-9][A-Za-z0-9_-]*$"},
+                "additionalProperties": True,
+            },
+            "confirmed": {"type": "boolean"},
+            "confirmation_summary": {"type": "string"},
+        },
+        "required": ["container_name", "model", "confirmed", "confirmation_summary"],
+    },
+}
+
+
+BENCH_VLLM_LATENCY_SCHEMA = {
+    "name": "bench_vllm_latency",
+    "description": (
+        "Run `vllm bench latency` inside an existing container as a background job. "
+        "This measures local model latency without starting a serve endpoint."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "container_name": {"type": "string"},
+            "model": {
+                "type": "string",
+                "description": "Model path/name passed to --model.",
+            },
+            "log_file": {"type": "string"},
+            "bench_cfg": {
+                "type": "object",
+                "description": "vLLM bench latency CLI flags as key/value pairs. Keys start with '-' or '--'.",
+                "propertyNames": {"pattern": "^-{1,2}[A-Za-z0-9][A-Za-z0-9_-]*$"},
+                "additionalProperties": True,
+            },
+            "confirmed": {"type": "boolean"},
+            "confirmation_summary": {"type": "string"},
+        },
+        "required": ["container_name", "model", "confirmed", "confirmation_summary"],
+    },
+}
+
+
 BENCH_SERVE_VLLM_SCHEMA = {
     "name": "bench_serve_vllm",
     "description": (

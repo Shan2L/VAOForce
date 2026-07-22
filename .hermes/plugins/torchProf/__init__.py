@@ -26,7 +26,7 @@ from .tool import (
 
 def register(ctx):
     ctx.register_tool(
-        name="get_bench_serve_example_config",
+        name="get_torch_profile_bench_serve_example_config",
         toolset="torchProf",
         schema=GET_BENCH_SERVE_EXAMPLE_CONFIG_SCHEMA,
         handler=get_bench_serve_example_config,
@@ -39,8 +39,7 @@ def register(ctx):
         schema=GET_TORCH_PROFILER_EXAMPLE_CONFIG_SCHEMA,
         handler=get_torch_profiler_example_config,
         description=(
-            "Return example profiler_cfg. Warn users not to change torch_profiler_dir "
-            "unless trace output collection is also updated."
+            "Return example profiler_cfg, including TraceLens graph-capture keys when supported."
         ),
     )
 

@@ -12,6 +12,7 @@ from .schema import (
     RECORD_PROJECT_STEP_SCHEMA,
     RESTART_PROJECT_SCHEMA,
     SPEAK_TO_PROJECT_MANAGER_SCHEMA,
+    TALK_TO_PROJECT_MANAGER_SCHEMA,
     UPDATE_PROJECT_GOAL_SCHEMA,
     USE_PROJECT_EXPERIENCE_SCHEMA,
 )
@@ -29,6 +30,7 @@ from .tool import (
     record_project_step,
     restart_project,
     speak_to_project_manager,
+    talk_to_project_manager,
     update_project_goal,
     use_project_experience,
 )
@@ -134,9 +136,16 @@ def register(ctx):
         description="Apply user reward or punishment to a ProjectMgr experience.",
     )
     ctx.register_tool(
+        name="talk_to_project_manager",
+        toolset="ProjectMgr",
+        schema=TALK_TO_PROJECT_MANAGER_SCHEMA,
+        handler=talk_to_project_manager,
+        description="Archive a user message to ProjectMgr experience for future validation.",
+    )
+    ctx.register_tool(
         name="speak_to_project_manager",
         toolset="ProjectMgr",
         schema=SPEAK_TO_PROJECT_MANAGER_SCHEMA,
         handler=speak_to_project_manager,
-        description="Archive a user message to ProjectMgr experience for future validation.",
+        description="Deprecated alias for talk_to_project_manager.",
     )
