@@ -1,4 +1,5 @@
 import base64
+import importlib.util
 import io
 import csv
 import gzip
@@ -406,6 +407,89 @@ def read_status(path: Path) -> dict:
 def slugify(value: str) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", value).strip("_")
     return cleaned[:80] or "kernel"
+
+
+def app_root() -> Path:
+    return Path(__file__).resolve().parents[3]
+
+
+def load_torch_trace_summary_module():
+    script_path = (
+        app_root() / "scripts" / "evidence_summary" / "summarize_torch_trace.py"
+    )
+    if not script_path.exists():
+        raise FileNotFoundError(f"Trace summary script not found: {script_path}")
+    spec = importlib.util.spec_from_file_location(
+        "vaoforce_summarize_torch_trace", script_path
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to load trace summary script: {script_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def compact_trace_summary_for_response(summary: dict, top: int) -> dict:
+    return {
+        "source": summary.get("source"),
+        "kind": summary.get("kind"),
+        "trace_name": summary.get("trace_name"),
+        "record_shapes": summary.get("record_shapes"),
+        "profile_memory": summary.get("profile_memory"),
+        "event_counts": summary.get("event_counts"),
+        "focus_regex": summary.get("focus_regex"),
+        "top_operators": (summary.get("top_operators") or [])[:top],
+        "top_kernels": (summary.get("top_kernels") or [])[:top],
+        "focused_operators": (summary.get("focused_operators") or [])[:top],
+        "focused_kernels": (summary.get("focused_kernels") or [])[:top],
+        "kernel_to_operator_candidates": (
+            summary.get("kernel_to_operator_candidates") or []
+        )[:top],
+        "next_questions": summary.get("next_questions") or [],
+    }
+
+
+def summarize_torch_trace(params, **kwargs):
+    del kwargs
+    trace_path = params.get("trace_path")
+    if not trace_path:
+        return json.dumps(
+            {"success": False, "error": "Missing required parameter: trace_path"}
+        )
+    path = Path(trace_path)
+    if not path.exists():
+        return json.dumps(
+            {"success": False, "error": f"Trace path does not exist: {path}"}
+        )
+    focus_regex = params.get("focus_regex") or "moe|fused_moe|attention|rms|gemm|triton"
+    top = int(params.get("top") or 20)
+    mapping_limit = int(params.get("mapping_limit") or top)
+    try:
+        module = load_torch_trace_summary_module()
+        summary = module.summarize_trace(path, focus_regex, top, mapping_limit)
+        output_path = params.get("output_path")
+        output = (
+            Path(output_path)
+            if output_path
+            else vaoforce_workspace()
+            / "evidence_summaries"
+            / f"{slugify(path.name)}_{int(time.time())}.summary.json"
+        )
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        return json.dumps(
+            {
+                "success": True,
+                "summary_path": str(output),
+                "summary": compact_trace_summary_for_response(summary, min(top, 10)),
+            },
+            ensure_ascii=False,
+        )
+    except Exception as exc:
+        return json.dumps({"success": False, "error": str(exc)}, ensure_ascii=False)
 
 
 def infer_template(kernel_name: str, explicit: str | None = None) -> str | None:

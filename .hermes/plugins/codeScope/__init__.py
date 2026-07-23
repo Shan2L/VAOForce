@@ -17,6 +17,7 @@ from .schema import (
     POLL_VLLM_OP_REPLAY_FIXTURE_CAPTURE_SCHEMA,
     POLL_VLLM_OP_SIGNATURE_CAPTURE_SCHEMA,
     RESOLVE_TRACELENS_HOTSPOT_TO_VLLM_OP_SCHEMA,
+    SUMMARIZE_TORCH_TRACE_SCHEMA,
 )
 from .tool import (
     analyze_vllm_custom_op,
@@ -27,6 +28,7 @@ from .tool import (
     poll_vllm_op_replay_fixture_capture,
     poll_vllm_op_signature_capture,
     resolve_tracelens_hotspot_to_vllm_op,
+    summarize_torch_trace,
 )
 
 
@@ -68,6 +70,16 @@ def register(ctx):
         handler=resolve_tracelens_hotspot_to_vllm_op,
         description=(
             "Resolve a TraceLens hotspot to likely vLLM wrapper/source implementation evidence."
+        ),
+    )
+
+    ctx.register_tool(
+        name="summarize_torch_trace",
+        toolset="codeScope",
+        schema=SUMMARIZE_TORCH_TRACE_SCHEMA,
+        handler=summarize_torch_trace,
+        description=(
+            "Summarize a PyTorch profiler trace into operator/kernel shape evidence."
         ),
     )
 

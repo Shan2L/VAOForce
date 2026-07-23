@@ -1,6 +1,6 @@
 GET_ROCM_ENVIRONMENT_SCHEMA = {
     "name": "get_rocm_environment",
-    "description": "Report ROCm/HIP/PyTorch environment and tool availability. Short plugin name: sysMgr.",
+    "description": "Report ROCm/HIP/PyTorch environment and tool availability. Short plugin name: sysSpy.",
     "parameters": {
         "type": "object",
         "properties": {

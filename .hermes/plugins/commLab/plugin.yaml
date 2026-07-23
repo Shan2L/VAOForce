@@ -1,0 +1,3 @@
+name: commLab
+version: "0.1.0"
+description: Communication profiling, collective benchmarking, and replay workspaces for ROCm/vLLM.

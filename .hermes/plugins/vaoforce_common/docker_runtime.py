@@ -1,7 +1,9 @@
+import os
 import posixpath
 import shlex
 
 DockerClient = None
+DockerClientPid = None
 DockerModule = None
 
 
@@ -20,10 +22,17 @@ def get_docker_module():
 
 
 def get_docker_client():
-    global DockerClient
-    if DockerClient is None:
+    global DockerClient, DockerClientPid
+    current_pid = os.getpid()
+    if DockerClient is None or DockerClientPid != current_pid:
+        if DockerClient is not None:
+            try:
+                DockerClient.close()
+            except Exception:
+                pass
         docker = get_docker_module()
         DockerClient = docker.from_env()
+        DockerClientPid = current_pid
     return DockerClient
 
 

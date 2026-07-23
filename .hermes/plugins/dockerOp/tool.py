@@ -1,9 +1,11 @@
-from docker.types import Ulimit
-import docker
 import copy
 import json
 import os
 from vaoforce_common import CONTAINER_WORKDIR, default_workdir_mount
+from vaoforce_common.docker_runtime import (
+    get_docker_client,
+    get_docker_module,
+)
 
 
 def ensure_default_workdir_mount(mounts: list[dict]) -> None:
@@ -84,6 +86,7 @@ class CreateDockerContainerConfig:
     @property
     def build_mounts(self):
         ensure_default_workdir_mount(self.mounts)
+        docker = get_docker_module()
         return [
             docker.types.Mount(
                 target=mount["target"],
@@ -92,16 +95,6 @@ class CreateDockerContainerConfig:
             )
             for mount in self.mounts
         ]
-
-
-DOCKER_CLIENT = None
-
-
-def get_docker_client():
-    global DOCKER_CLIENT
-    if DOCKER_CLIENT is None:
-        DOCKER_CLIENT = docker.from_env()
-    return DOCKER_CLIENT
 
 
 def create_docker_container(
@@ -132,6 +125,7 @@ def create_docker_container(
     devices = list(dict.fromkeys(rocm_devices + (config.devices or ["/dev/dri/"])))
 
     docker_client = get_docker_client()
+    docker = get_docker_module()
     container = docker_client.containers.run(
         image=config.full_image_name,
         name=config.container_name,
@@ -141,8 +135,8 @@ def create_docker_container(
         cap_add=["SYS_ADMIN", "SYS_PTRACE"],
         devices=devices,
         ulimits=[
-            Ulimit(name="memlock", soft=-1, hard=-1),
-            Ulimit(name="nofile", soft=65535, hard=65535),
+            docker.types.Ulimit(name="memlock", soft=-1, hard=-1),
+            docker.types.Ulimit(name="nofile", soft=65535, hard=65535),
         ],
         shm_size="128G",
         group_add=["video"],
@@ -211,7 +205,7 @@ def create_docker_container_tool(params, **kwargs):
         return json.dumps(
             {"success": False, "error": f"Missing required parameter: {exc.args[0]}"}
         )
-    except docker.errors.DockerException as exc:
+    except get_docker_module().errors.DockerException as exc:
         return json.dumps({"success": False, "error": str(exc)})
 
     workdir_mount = get_workdir_mount_mapping(container)
@@ -287,7 +281,7 @@ def remove_container_tool(params, **kwargs):
         container_name = params["container_name"]
         docker_client = get_docker_client()
         docker_client.containers.get(container_name).remove(force=True)
-    except docker.errors.DockerException as exc:
+    except get_docker_module().errors.DockerException as exc:
         return json.dumps({"success": False, "error": str(exc)})
 
     return json.dumps({"success": True, "removed_container": params["container_name"]})

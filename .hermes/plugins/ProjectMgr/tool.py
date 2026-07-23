@@ -161,6 +161,71 @@ def enrich_experience_triggers(item: dict) -> dict:
     return item
 
 
+def scene_snapshot(query: str = "", tool_name: str = "", context: str = "") -> dict:
+    return {
+        "query": query or "",
+        "tool_name": tool_name or "",
+        "context": context or "",
+        "keywords": trigger_keywords_from_text(query, tool_name, context),
+        "tools": trigger_tools_from_text(query, tool_name, context),
+    }
+
+
+def experience_scene(exp: dict) -> dict:
+    trigger_context = (
+        exp.get("trigger_context")
+        or exp.get("context")
+        or exp.get("project_goal")
+        or ""
+    )
+    return {
+        "experience_id": exp.get("id"),
+        "title": exp.get("title"),
+        "summary": exp.get("summary")
+        or exp.get("message_to_project_manager")
+        or exp.get("lesson")
+        or "",
+        "trigger_context": trigger_context,
+        "keywords": list(exp.get("trigger_keywords") or []),
+        "tools": list(exp.get("trigger_tools") or []),
+    }
+
+
+def scene_diff(current_scene: dict, exp: dict) -> dict:
+    exp_scene = experience_scene(exp)
+    current_keywords = set(current_scene.get("keywords") or [])
+    exp_keywords = set(exp_scene.get("keywords") or [])
+    current_tools = set(current_scene.get("tools") or [])
+    exp_tools = set(exp_scene.get("tools") or [])
+    return {
+        "current_scene": current_scene,
+        "experience_scene": exp_scene,
+        "shared_keywords": sorted(current_keywords & exp_keywords),
+        "current_only_keywords": sorted(current_keywords - exp_keywords),
+        "experience_only_keywords": sorted(exp_keywords - current_keywords),
+        "shared_tools": sorted(current_tools & exp_tools),
+        "current_only_tools": sorted(current_tools - exp_tools),
+        "experience_only_tools": sorted(exp_tools - current_tools),
+    }
+
+
+def rejected_context_penalty(
+    enriched: dict, query_keywords: set[str], tool_name: str
+) -> int:
+    penalty = 0
+    lowered_tool = (tool_name or "").lower()
+    for rejected in enriched.get("rejected_contexts") or []:
+        current_scene = rejected.get("scene_diff", {}).get("current_scene") or {}
+        rejected_keywords = set(current_scene.get("keywords") or [])
+        overlap = len(query_keywords & rejected_keywords)
+        rejected_tool = str(current_scene.get("tool_name") or "").lower()
+        if overlap >= 2:
+            penalty += overlap * 4
+        if lowered_tool and rejected_tool and lowered_tool == rejected_tool:
+            penalty += 8
+    return penalty
+
+
 def recall_project_experience(params, **kwargs):
     del kwargs
     query = params.get("query") or ""
@@ -188,6 +253,7 @@ def recall_project_experience(params, **kwargs):
             score += 4
         score += int(enriched.get("verified_count") or 0) * 2
         score -= int(enriched.get("rejected_count") or 0) * 3
+        score -= rejected_context_penalty(enriched, query_keywords, tool_name)
         if score > 0:
             enriched["recall_score"] = score
             candidates.append(enriched)
@@ -1546,11 +1612,13 @@ def use_project_experience(params, **kwargs):
     del kwargs
     db = load_experience_db()
     limit = int(params.get("limit") or 3)
+    current_query = params.get("query") or ""
+    current_context = " ".join(params.get("tags") or [])
     recall_payload = json.loads(
         recall_project_experience(
             {
-                "query": params.get("query") or "",
-                "context": " ".join(params.get("tags") or []),
+                "query": current_query,
+                "context": current_context,
                 "limit": limit,
             }
         )
@@ -1567,7 +1635,9 @@ def use_project_experience(params, **kwargs):
     db.setdefault("usage_history", []).append(
         {
             "usage_id": usage_id,
-            "query": params.get("query"),
+            "query": current_query,
+            "context": current_context,
+            "scene": scene_snapshot(current_query, "", current_context),
             "experience_ids": [exp["id"] for exp in selected if exp.get("id")],
             "used_at": now,
             "awaiting_feedback": bool(selected),
@@ -1611,30 +1681,76 @@ def rate_project_experience(params, **kwargs):
             ensure_ascii=False,
         )
     now = utc_now()
+    usage = next(
+        (
+            item
+            for item in db.get("usage_history", [])
+            if params.get("usage_id") and item.get("usage_id") == params.get("usage_id")
+        ),
+        {},
+    )
+    current_scene = usage.get("scene") or scene_snapshot(
+        usage.get("query") or params.get("query") or "",
+        params.get("tool_name") or "",
+        usage.get("context") or params.get("context") or "",
+    )
     if rating == "negative":
-        if collection_name == "experiences":
-            experiences.remove(exp)
-        elif collection_name == "user_project_feedback":
-            feedback_items.remove(exp)
-        db.setdefault("avoid_records", []).append(
+        diff = scene_diff(current_scene, exp)
+        exp["score"] = int(exp.get("score") or 0) - score
+        exp["rejected_count"] = int(exp.get("rejected_count") or 0) + 1
+        exp["confidence"] = max(0.05, float(exp.get("confidence") or 0.5) - 0.08)
+        exp.setdefault("rejected_contexts", []).append(
             {
-                "id": f"avoid-{uuid.uuid4().hex[:10]}",
-                "source_experience": exp,
-                "score": -score,
+                "score": score,
                 "feedback": params.get("feedback") or "",
+                "scene_diff": diff,
+                "guidance": (
+                    "This experience was not helpful in the current scene. Future recall should compare "
+                    "the current scene against this diff before triggering."
+                ),
                 "created_at": now,
             }
         )
+        db.setdefault("avoid_records", []).append(
+            {
+                "id": f"avoid-{uuid.uuid4().hex[:10]}",
+                "source_experience_id": exp.get("id"),
+                "source_experience_title": exp.get("title"),
+                "score": -score,
+                "feedback": params.get("feedback") or "",
+                "scene_diff": diff,
+                "avoid_when": (
+                    "Avoid recalling this experience when the current scene resembles "
+                    "scene_diff.current_scene more than the original experience scene."
+                ),
+                "created_at": now,
+            }
+        )
+        exp["updated_at"] = now
         db["xp"] = max(0, int(db.get("xp") or 0) - score)
-        outcome = "removed_experience_and_added_avoid_record"
+        outcome = "recorded_context_mismatch_and_downranked_experience"
     else:
         exp["score"] = int(exp.get("score") or 0) + score
         exp["verified_count"] = int(exp.get("verified_count") or 0) + 1
         exp["confidence"] = min(1.0, float(exp.get("confidence") or 0.5) + 0.05)
+        exp.setdefault("verified_contexts", []).append(
+            {
+                "score": score,
+                "feedback": params.get("feedback") or "",
+                "scene": current_scene,
+                "created_at": now,
+            }
+        )
+        existing_keywords = list(exp.get("trigger_keywords") or [])
+        for keyword in current_scene.get("keywords") or []:
+            if keyword not in existing_keywords:
+                existing_keywords.append(keyword)
+        exp["trigger_keywords"] = existing_keywords[:32]
         exp.setdefault("feedback", []).append(
             {
                 "score": score,
                 "feedback": params.get("feedback") or "",
+                "scene": current_scene,
                 "created_at": now,
             }
         )
@@ -1647,6 +1763,8 @@ def rate_project_experience(params, **kwargs):
             usage["feedback_at"] = now
             usage["rating"] = rating
             usage["score"] = score
+            usage["feedback"] = params.get("feedback") or ""
+            usage["rated_experience_id"] = experience_id
     save_experience_db(db)
     return json.dumps(
         {

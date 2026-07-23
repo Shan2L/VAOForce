@@ -210,12 +210,14 @@ experience.
   confirmations.
 - `traceLens`: TraceLens analysis, trace merge, hardware baseline, perf and
   collective reports.
+- `commLab`: multi-rank communication analysis, torch.distributed/RCCL
+  collective benchmarks, hardware baselines, and collective replay workspaces.
 - `codeScope`: source analysis, vLLM operator/kernel indexing, runtime signature
   capture.
 - `kernelLab`: isolated kernel workspace generation for correctness and
   benchmark experiments.
 - `tinyUtil`: small container utilities, including vLLM source install/uninstall.
-- `systemManager`: lightweight host/container status checks.
+- `systemSpy`: lightweight host/container status checks.
 - `isaEncyclopedia` / `rocProf`: ISA lookup and ROCprof workflows for deeper GPU
   analysis.
 

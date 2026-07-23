@@ -4,7 +4,6 @@ import multiprocessing
 import os
 import re
 import shlex
-import socket
 import time
 import uuid
 
@@ -14,6 +13,12 @@ from vaoforce_common.docker_runtime import (
     container_terminate_pid,
 )
 from vaoforce_common import vaoforce_workspace
+from vaoforce_common.vllm_runner import (
+    VllmServeBenchCase,
+    metric_rows_to_markdown,
+    parse_benchmark_metrics,
+    run_vllm_serve_bench_case,
+)
 from vllmBench.example_config import (
     BENCH_SERVE_DEFAULT_CONFIG,
     VLLM_LATENCY_DEFAULT_CONFIG,
@@ -85,18 +90,6 @@ def build_args(params: dict) -> str:
     return " ".join(args)
 
 
-def wait_port_ready(port: int, timeout: int = 1800) -> bool:
-    start_time = time.time()
-    while time.time() - start_time < timeout:
-        try:
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                s.connect(("localhost", int(port)))
-            return True
-        except OSError:
-            time.sleep(1)
-    return False
-
-
 def workflow_dir() -> str:
     path = os.path.join(str(vaoforce_workspace()), "logs", "vllmBench_workflows")
     os.makedirs(path, exist_ok=True)
@@ -116,77 +109,83 @@ class BenchServeParams:
     status_file: str
     full_model_path: str
     serve_port: int
-    serve_args: str
-    bench_args: str
+    serve_cfg: dict
+    bench_cfg: dict
     container_name: str
-    serve_log_file: str
-    bench_log_file: str
+    container_case_dir: str
+    host_case_dir: str
+    env: dict | None = None
+    vllm_command: str = "vllm"
     ready_timeout: int = 1800
 
 
 def run_bench_serve(params: BenchServeParams):
-    serve_cmd = f"vllm serve --model {shlex.quote(params.full_model_path)} --port {params.serve_port} {params.serve_args}"
-    bench_cmd = f"vllm bench serve --model {shlex.quote(params.full_model_path)} --port {params.serve_port} {params.bench_args}"
-
     status = {
         "success": True,
         "workflow_id": params.workflow_id,
         "stage": "starting_serve",
         "container_name": params.container_name,
         "serve_port": params.serve_port,
-        "serve_cmd": serve_cmd,
-        "bench_cmd": bench_cmd,
-        "serve_log_file": params.serve_log_file,
-        "bench_log_file": params.bench_log_file,
+        "model": params.full_model_path,
+        "container_case_dir": params.container_case_dir,
+        "host_case_dir": params.host_case_dir,
         "updated_at": time.time(),
     }
     write_status(params.status_file, status)
 
+    def update_from_runner(event: dict):
+        status.update(
+            {
+                "stage": event.get("stage"),
+                "serve_pid": event.get("serve_pid"),
+                "bench_pid": event.get("bench_pid"),
+                "serve_log_file": event.get("serve_log_file"),
+                "bench_log_file": event.get("bench_log_file"),
+                "serve_cmd": event.get("serve_cmd"),
+                "bench_cmd": event.get("bench_cmd"),
+                "bench_status": event.get("bench_status"),
+                "updated_at": time.time(),
+            }
+        )
+        write_status(params.status_file, status)
+
     try:
-        serve_pid = container_exec_async(
-            params.container_name, serve_cmd, params.serve_log_file
+        result = run_vllm_serve_bench_case(
+            VllmServeBenchCase(
+                container_name=params.container_name,
+                model=params.full_model_path,
+                serve_port=params.serve_port,
+                serve_cfg=params.serve_cfg,
+                bench_cfg=params.bench_cfg,
+                env=params.env or {},
+                vllm_command=params.vllm_command,
+                ready_timeout=params.ready_timeout,
+                container_case_dir=params.container_case_dir,
+                host_case_dir=params.host_case_dir,
+                metadata={"workflow_id": params.workflow_id, "source": "vllmBench"},
+            ),
+            status_callback=update_from_runner,
         )
         status.update(
             {
-                "stage": "waiting_serve_ready",
-                "serve_pid": serve_pid,
+                "success": result.get("success"),
+                "stage": result.get("stage"),
+                "error": result.get("error"),
+                "case_result": result,
+                "metrics": result.get("metrics") or {},
+                "metric_rows": result.get("metric_rows") or [],
+                "warnings": result.get("warnings") or [],
+                "serve_pid": result.get("serve_pid"),
+                "bench_pid": result.get("bench_pid"),
+                "serve_log_file": result.get("serve_log_file"),
+                "bench_log_file": result.get("bench_log_file"),
+                "serve_cmd": result.get("serve_cmd"),
+                "bench_cmd": result.get("bench_cmd"),
+                "result_file": os.path.join(params.host_case_dir, "case_result.json"),
                 "updated_at": time.time(),
             }
         )
         write_status(params.status_file, status)
-
-        ready = wait_port_ready(params.serve_port, timeout=params.ready_timeout)
-        status.update({"serve_ready": ready, "updated_at": time.time()})
-        if not ready:
-            status.update({"success": False, "stage": "serve_ready_timeout"})
-            write_status(params.status_file, status)
-            return
-
-        status.update({"stage": "starting_bench", "updated_at": time.time()})
-        write_status(params.status_file, status)
-        bench_pid = container_exec_async(
-            params.container_name, bench_cmd, params.bench_log_file
-        )
-        status.update(
-            {
-                "stage": "bench_running",
-                "bench_pid": bench_pid,
-                "updated_at": time.time(),
-            }
-        )
-        write_status(params.status_file, status)
-
-        while True:
-            bench_status = container_pid_status(
-                params.container_name, bench_pid, params.bench_log_file, 80
-            )
-            status.update({"bench_status": bench_status, "updated_at": time.time()})
-            if bench_status["completed"]:
-                status.update({"stage": "completed"})
-                write_status(params.status_file, status)
-                return
-            write_status(params.status_file, status)
-            time.sleep(5)
     except Exception as exc:
         status.update(
             {
@@ -374,23 +373,22 @@ def bench_serve_vllm_tool(params, **kwargs):
     )
     if cfg_error:
         return json.dumps({"success": False, "error": cfg_error})
-    serve_args = build_args(serve_cfg)
-    bench_args = build_args(bench_cfg)
-    serve_log_file = os.path.join(log_dir, "VAOFORCE_serve.log")
-    bench_log_file = os.path.join(log_dir, "VAOFORCE_bench.log")
-
     workflow_id = f"vllmbench-{uuid.uuid4().hex[:12]}"
     status_file = os.path.join(workflow_dir(), f"{workflow_id}.status.json")
+    container_case_dir = os.path.join(log_dir, workflow_id)
+    host_case_dir = os.path.join(str(vaoforce_workspace()), "vllm_bench", workflow_id)
     workflow_params = BenchServeParams(
         workflow_id=workflow_id,
         status_file=status_file,
         full_model_path=full_model_path,
         serve_port=serve_port,
-        serve_args=serve_args,
-        bench_args=bench_args,
+        serve_cfg=serve_cfg,
+        bench_cfg=bench_cfg,
         container_name=container_name,
-        serve_log_file=serve_log_file,
-        bench_log_file=bench_log_file,
+        container_case_dir=container_case_dir,
+        host_case_dir=host_case_dir,
+        env=params.get("env") or {},
+        vllm_command=params.get("vllm_command") or "vllm",
         ready_timeout=int(params.get("ready_timeout") or 1800),
     )
     process = multiprocessing.Process(target=run_bench_serve, args=(workflow_params,))
@@ -405,8 +403,9 @@ def bench_serve_vllm_tool(params, **kwargs):
             "status_file": status_file,
             "container_name": container_name,
             "serve_port": serve_port,
-            "serve_log_file": serve_log_file,
-            "bench_log_file": bench_log_file,
+            "serve_log_file": os.path.join(container_case_dir, "serve.log"),
+            "bench_log_file": os.path.join(container_case_dir, "bench.log"),
+            "host_case_dir": host_case_dir,
         }
     )
 
@@ -470,42 +469,8 @@ def poll_vllm_job(params, **kwargs):
 def get_result_from_bench_log(log_file: str) -> str:
     with open(log_file, "r", encoding="utf-8") as f:
         data = f.read()
-
-    in_result_block = False
-    current_section = "Summary"
-    rows = []
-    for raw_line in data.splitlines():
-        line = raw_line.strip()
-        if line == "============ Serving Benchmark Result ============":
-            in_result_block = True
-            continue
-        if not in_result_block:
-            continue
-        if line.startswith("==="):
-            break
-        if not line:
-            continue
-        if line.startswith("-") and line.endswith("-"):
-            current_section = line.strip("-").strip()
-            continue
-        if ":" not in line:
-            continue
-        metric, value = line.split(":", 1)
-        metric = metric.strip()
-        value = value.strip()
-        if metric and value:
-            rows.append((current_section, metric, value))
-
-    if not rows:
-        return "| Section | Metric | Value |\n|---|---|---|\n"
-
-    table = ["| Section | Metric | Value |", "|---|---|---|"]
-    previous_section = None
-    for section, metric, value in rows:
-        display_section = "" if section == previous_section else section
-        table.append(f"| {display_section} | {metric} | {value} |")
-        previous_section = section
-    return "\n".join(table)
+    metrics = parse_benchmark_metrics(data)
+    return metric_rows_to_markdown(metrics.get("_rows") or [])
 
 
 def convert_bench_log_to_markdown_table(params, **kwargs):

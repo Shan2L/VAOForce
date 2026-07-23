@@ -184,8 +184,9 @@ RECALL_PROJECT_EXPERIENCE_SCHEMA = {
 RATE_PROJECT_EXPERIENCE_SCHEMA = {
     "name": "rate_project_experience",
     "description": (
-        "Record user feedback for a used ProjectMgr experience. Positive feedback increases XP; "
-        "negative feedback removes the experience and stores an avoid-record."
+        "Record user feedback for a used ProjectMgr experience. Positive feedback strengthens "
+        "the current trigger scene; negative feedback records a current-vs-source scene diff and "
+        "downranks the experience for similar future scenes instead of deleting it."
     ),
     "parameters": {
         "type": "object",
@@ -194,7 +195,13 @@ RATE_PROJECT_EXPERIENCE_SCHEMA = {
             "experience_id": {"type": "string"},
             "rating": {"type": "string", "enum": ["positive", "negative"]},
             "score": {"type": "integer", "minimum": 1, "maximum": 10},
-            "feedback": {"type": "string"},
+            "feedback": {
+                "type": "string",
+                "description": (
+                    "Optional user explanation. For negative feedback, include why the recalled "
+                    "experience did not apply to the current scene when available."
+                ),
+            },
         },
         "required": ["experience_id", "rating", "score"],
     },

@@ -904,6 +904,41 @@
       background: rgba(42, 54, 75, 0.72);
     }
 
+    :root[data-theme="dark"] .confirm-auto-toggle,
+    :root[data-theme="dark"] .confirm-mode-select {
+      border-color: rgba(148, 163, 184, 0.18);
+      color: #f8fafc;
+      background:
+        linear-gradient(180deg, rgba(54, 67, 91, 0.92), rgba(42, 54, 75, 0.82)),
+        var(--input);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    :root[data-theme="dark"] .confirm-mode-select {
+      background-image:
+        linear-gradient(45deg, transparent 50%, #cbd5e1 50%),
+        linear-gradient(135deg, #cbd5e1 50%, transparent 50%),
+        linear-gradient(180deg, rgba(54, 67, 91, 0.92), rgba(42, 54, 75, 0.82));
+    }
+
+    :root[data-theme="dark"] .confirm-mode-control[data-auto="true"] .confirm-auto-toggle {
+      border-color: rgba(52, 211, 153, 0.22);
+      color: #bbf7d0;
+      background:
+        linear-gradient(180deg, rgba(6, 78, 59, 0.48), rgba(42, 54, 75, 0.82)),
+        var(--input);
+    }
+
+    :root[data-theme="dark"] .confirm-mode-control[data-policy="safe"] .confirm-mode-select {
+      border-color: rgba(251, 191, 36, 0.24);
+      color: #fde68a;
+    }
+
+    :root[data-theme="dark"] .confirm-mode-control[data-policy="restrict"] .confirm-mode-select {
+      border-color: rgba(147, 197, 253, 0.20);
+      color: #bfdbfe;
+    }
+
     :root[data-theme="dark"] input,
     :root[data-theme="dark"] textarea,
     :root[data-theme="dark"] .manager-message-input,
@@ -914,7 +949,6 @@
       color: var(--text);
     }
 
-    :root[data-theme="dark"] .template,
     :root[data-theme="dark"] .activity-chip,
     :root[data-theme="dark"] .project-code,
     :root[data-theme="dark"] .project-count {
@@ -985,7 +1019,7 @@
     .chat-panel {
       height: 100%;
       display: grid;
-      grid-template-rows: auto auto minmax(0, 1fr) auto;
+      grid-template-rows: auto minmax(0, 1fr) auto;
     }
 
     .panel-head {
@@ -1496,12 +1530,6 @@
       scrollbar-width: thin;
     }
 
-    .activity-card.subagent {
-      border-color: rgba(79, 70, 229, 0.24);
-      background:
-        linear-gradient(180deg, rgba(238, 242, 255, 0.94), rgba(245, 243, 255, 0.74));
-    }
-
     .activity-head {
       display: flex;
       align-items: center;
@@ -1558,11 +1586,6 @@
       background: #0ea5e9;
       box-shadow: 0 0 0 5px rgba(14, 165, 233, 0.10);
       animation: pulse-dot 1.2s ease-in-out infinite;
-    }
-
-    .activity-card.subagent .activity-dot {
-      background: #4f46e5;
-      box-shadow: 0 0 0 5px rgba(79, 70, 229, 0.10);
     }
 
     @keyframes pulse-dot {
@@ -1825,12 +1848,6 @@
         linear-gradient(180deg, rgba(37, 99, 235, 0.20), rgba(42, 54, 75, 0.64));
     }
 
-    :root[data-theme="dark"] .activity-card.subagent {
-      border-color: rgba(129, 140, 248, 0.24);
-      background:
-        linear-gradient(180deg, rgba(67, 56, 100, 0.34), rgba(42, 54, 75, 0.64));
-    }
-
     :root[data-theme="dark"] .activity-badge,
     :root[data-theme="dark"] .activity-details {
       border-color: rgba(148, 163, 184, 0.16);
@@ -1853,11 +1870,110 @@
 
     .compose {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 1fr) auto auto;
       gap: 8px;
       padding: 10px 12px;
       border-top: 1px solid var(--line);
       background: rgba(255, 255, 255, 0.62);
+    }
+
+    .confirm-mode-control {
+      display: grid;
+      grid-template-rows: 1fr 1fr;
+      align-self: stretch;
+      gap: 5px;
+      min-width: 104px;
+    }
+
+    .confirm-auto-toggle,
+    .confirm-mode-select {
+      min-height: 0;
+      border: 1px solid rgba(37, 99, 235, 0.24);
+      border-radius: 12px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(239, 246, 255, 0.90));
+      color: #0f172a;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 850;
+      box-shadow: 0 8px 18px rgba(37, 99, 235, 0.08);
+    }
+
+    .confirm-auto-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-width: 104px;
+      padding: 0 12px;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+    }
+
+    .confirm-auto-toggle:hover {
+      border-color: rgba(37, 99, 235, 0.46);
+      transform: translateY(-1px);
+    }
+
+    .confirm-auto-toggle::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #94a3b8;
+      box-shadow: 0 0 0 4px rgba(148, 163, 184, 0.12);
+    }
+
+    .confirm-mode-control[data-auto="true"] .confirm-auto-toggle {
+      border-color: rgba(5, 150, 105, 0.34);
+      background:
+        linear-gradient(180deg, rgba(236, 253, 245, 0.98), rgba(209, 250, 229, 0.74));
+      color: #047857;
+    }
+
+    .confirm-mode-control[data-auto="true"] .confirm-auto-toggle::before {
+      background: var(--ok);
+      box-shadow: 0 0 0 4px rgba(5, 150, 105, 0.13);
+    }
+
+    .confirm-mode-select {
+      width: 100%;
+      min-width: 104px;
+      padding: 0 30px 0 12px;
+      appearance: none;
+      background-image:
+        linear-gradient(45deg, transparent 50%, #334155 50%),
+        linear-gradient(135deg, #334155 50%, transparent 50%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(239, 246, 255, 0.90));
+      background-position:
+        calc(100% - 16px) 17px,
+        calc(100% - 11px) 17px,
+        0 0;
+      background-size: 5px 5px, 5px 5px, 100% 100%;
+      background-repeat: no-repeat;
+      cursor: pointer;
+    }
+
+    .confirm-mode-select:disabled {
+      opacity: 0.58;
+      cursor: not-allowed;
+      filter: grayscale(0.15);
+    }
+
+    .confirm-mode-control[data-policy="safe"] .confirm-mode-select {
+      border-color: rgba(180, 83, 9, 0.28);
+      color: #92400e;
+    }
+
+    .confirm-mode-control[data-policy="restrict"] .confirm-mode-select {
+      border-color: rgba(37, 99, 235, 0.26);
+      color: #1d4ed8;
+    }
+
+    .confirm-mode-control:focus-within .confirm-auto-toggle,
+    .confirm-mode-select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.10);
     }
 
     textarea,
@@ -1889,22 +2005,6 @@
       display: grid;
       align-content: start;
       gap: 14px;
-    }
-
-    .templates {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding: 8px 12px 0;
-    }
-
-    .template {
-      width: auto;
-      text-align: left;
-      border-radius: 999px;
-      padding: 5px 9px;
-      color: var(--muted);
-      font-size: 11px;
     }
 
     .meta-card {
@@ -2081,6 +2181,10 @@
         grid-template-columns: 1fr;
       }
 
+      .confirm-mode-control {
+        width: 100%;
+      }
+
     }
   </style>
 </head>
@@ -2130,13 +2234,6 @@
         </div>
       </div>
 
-      <div class="templates">
-        <button class="template" type="button" data-prompt="介绍一下你现在能使用的工具，并说明你当前工作目录。">Show agent tools</button>
-        <button class="template" type="button" data-prompt="检查当前 VAOForce 项目结构，告诉我有哪些关键文件。">Inspect VAOForce project</button>
-        <button class="template" type="button" data-prompt="帮我确认本地 GPT55 proxy 和 Hermes gateway 的调用链是否健康。">Check proxy chain</button>
-        <button class="template" type="button" data-prompt="给我一个把这个页面嵌入现有应用的最小方案。">Integration plan</button>
-      </div>
-
       <div class="messages-wrap">
         <div class="messages" id="messages"></div>
         <div class="thinking-dock" id="thinking-dock">🤖 机器人思考中...</div>
@@ -2145,6 +2242,13 @@
 
       <form class="compose" id="compose">
         <textarea id="input" placeholder="Ask Hermes Agent..." rows="3"></textarea>
+        <div class="confirm-mode-control" id="confirm-mode-control" data-auto="false" data-policy="restrict" title="Confirmation mode">
+          <button class="confirm-auto-toggle" id="confirm-auto-toggle" type="button" aria-pressed="false" title="Toggle automatic tool approval">Auto</button>
+          <select class="confirm-mode-select" id="confirm-mode" aria-label="Confirmation policy">
+            <option value="safe">Safe</option>
+            <option value="restrict">Restrict</option>
+          </select>
+        </div>
         <button class="primary" id="send" type="submit">Send</button>
       </form>
     </section>
@@ -2244,7 +2348,7 @@
   <div class="modal-backdrop" id="experience-feedback-modal" role="dialog" aria-modal="true" aria-labelledby="experience-feedback-title">
     <section class="project-exit-modal">
       <h2 class="modal-title" id="experience-feedback-title">Rate ProjectMgr Experience</h2>
-      <p class="modal-subtitle">ProjectMgr used the experience below. Tell it whether this lesson helped so future projects can reuse or avoid it.</p>
+      <p class="modal-subtitle">ProjectMgr used the experience below. Helpful reinforces this trigger scene; Not helpful records how the current scene differs so similar future scenes can avoid this recall.</p>
       <div class="experience-feedback-card">
         <div class="project-eyebrow">
           <span>Experience Being Rated</span>
@@ -2267,7 +2371,7 @@
       </div>
       <div class="modal-field">
         <label for="experience-feedback-text">Optional feedback</label>
-        <textarea id="experience-feedback-text" placeholder="What should ProjectMgr remember about this experience?"></textarea>
+        <textarea id="experience-feedback-text" placeholder="For Not helpful, explain what differs between this scene and the experience scene."></textarea>
       </div>
       <div class="modal-actions">
         <button id="experience-feedback-cancel" type="button">Skip</button>
@@ -2281,6 +2385,9 @@
     const thinkingDockEl = document.getElementById("thinking-dock");
     const inputEl = document.getElementById("input");
     const sendEl = document.getElementById("send");
+    const confirmModeEl = document.getElementById("confirm-mode");
+    const confirmModeControlEl = document.getElementById("confirm-mode-control");
+    const confirmAutoToggleEl = document.getElementById("confirm-auto-toggle");
     const toastEl = document.getElementById("toast");
     const themeButton = document.getElementById("btn-theme");
     const scrollBottomButton = document.getElementById("scroll-bottom");
@@ -2327,20 +2434,16 @@
     const PENDING_REQUEST_KEY = "vaoforce-agent-pending-request";
     const THEME_KEY = "vaoforce-theme";
     const CONFIRMATION_STATE_KEY = "vaoforce-confirmation-states";
+    const CONFIRMATION_MODE_KEY = "vaoforce-confirmation-mode";
     const HERMES_SESSION_KEY = "vaoforce-hermes-session-id";
     const HERMES_DIRECT_API_ROOT = "http://127.0.0.1:8642";
     const HERMES_DIRECT_API_KEY = "local-dev-secret";
     const TOOL_MIN_RUNNING_MS = 800;
     const SYSTEM_PROMPT_MAX_CHARS = 2600;
     const EXPERIENCE_RECALL_MAX_CHARS = 520;
-    const CONFIRMATION_INSTRUCTION = `VAOForce compact rules:
-- For confirmation-only tools, first show one \`vaoforce-confirmation\` block. After approval call the tool with confirmed=true and matching confirmation_summary.
+    const CONFIRMATION_BLOCK_INSTRUCTION = `When confirmation is required, first show one \`vaoforce-confirmation\` block. After approval call the tool with confirmed=true and matching confirmation_summary.
 - A natural-language sentence like "请确认" or "确认后会执行 tool" is NOT enough. The UI only shows buttons when the exact fenced \`vaoforce-confirmation\` JSON block is present.
 - If you ask for confirmation to run any tool, include exactly one valid \`vaoforce-confirmation\` block in the same assistant message and do not call the tool yet.
-- Use cached ProjectMgr summary first; call ProjectMgr details only when needed. Record only phase-level progress; UI auto-audits generic tool calls.
-- Before multi-tool work, show a short visible plan. Do not reveal private chain-of-thought.
-- Prefer returned report_path/markdown_report over raw log searches. Use eager mode for vLLM op signature/replay capture.
-- Use /app/vllm for tinyUtil vLLM source installs. On close_project success, present markdown_report and report_path.
 
 Confirmation block:
 
@@ -2351,7 +2454,25 @@ Confirmation block:
   "summary": "Complete human-readable confirmation summary.",
   "parameters": {"all": "final tool parameters except confirmed/confirmation_summary"}
 }
-\`\`\`
+\`\`\``;
+    const CONFIRMATION_MODE_INSTRUCTIONS = {
+      safe: `Confirmation mode: safe.
+- Ask for confirmation before every tool call by using the vaoforce-confirmation block.
+${CONFIRMATION_BLOCK_INSTRUCTION}`,
+      auto: `Confirmation mode: auto.
+- Do not ask for confirmation before tool calls.
+- Call tools directly when you have enough information.
+- If a tool schema requires confirmed=true, set confirmed=true and set confirmation_summary to "Auto mode: user allowed tool execution without an extra confirmation card."`,
+      restrict: `Confirmation mode: restrict.
+- Do not ask for confirmation for create/start/run/plan/poll/read/parse/summarize/profile/benchmark workflows.
+- Ask for confirmation only before destructive or interrupting actions: delete/remove container, delete/remove files, stop/kill/terminate processes, reset, uninstall, force remove, or similar irreversible actions.
+${CONFIRMATION_BLOCK_INSTRUCTION}`,
+    };
+    const CONFIRMATION_COMMON_INSTRUCTION = `VAOForce compact rules:
+- Use cached ProjectMgr summary first; call ProjectMgr details only when needed. Record only phase-level progress; UI auto-audits generic tool calls.
+- Before multi-tool work, show a short visible plan. Do not reveal private chain-of-thought.
+- Prefer returned report_path/markdown_report over raw log searches. Use eager mode for vLLM op signature/replay capture.
+- Use /app/vllm for tinyUtil vLLM source installs. On close_project success, present markdown_report and report_path.
 `;
 
     let messages = loadMessages();
@@ -2811,9 +2932,6 @@ Confirmation block:
           }
         }
         if (message.role === "assistant" && !message.agentName) {
-          return { ...message, agentName: "Hermes" };
-        }
-        if (message.role === "assistant" && message.agentName === "Orchestrator") {
           return { ...message, agentName: "Hermes" };
         }
         if (message.role === "error" && !message.agentName) {
@@ -4336,13 +4454,13 @@ Confirmation block:
     }
 
     function normalizeActivityKind(kind) {
-      if (["tool", "result", "error", "status", "thinking", "subagent"].includes(kind)) return kind;
+      if (["tool", "result", "error", "status", "thinking"].includes(kind)) return kind;
       return "status";
     }
 
     function displayAgentName(value) {
       const text = String(value || "").trim();
-      return text === "Orchestrator" ? "Hermes" : text || "Hermes";
+      return text || "Hermes";
     }
 
     function agentNameFromPayload(payload, fallback = "Hermes") {
@@ -4350,18 +4468,10 @@ Confirmation block:
       return displayAgentName(
         payload?.agentName
         || payload?.agent_name
-        || payload?.worker_name
         || payload?.from_agent
-        || payload?.subagent_name
-        || payload?.subagent_id
-        || payload?.child_session_id
         || data?.agentName
         || data?.agent_name
-        || data?.worker_name
         || data?.from_agent
-        || data?.subagent_name
-        || data?.subagent_id
-        || data?.child_session_id
         || fallback,
       );
     }
@@ -4514,6 +4624,23 @@ Confirmation block:
       persistMessagesSoon();
       updateThinkingDock();
       requestAnimationFrame(updateScrollButton);
+    }
+
+    function processAutoConfirmations() {
+      if (isSending || !confirmationRequests.size) return;
+      for (const [id, confirmation] of confirmationRequests.entries()) {
+        if (confirmationStates[id]) continue;
+        if (!shouldAutoApproveConfirmation(confirmation)) continue;
+        const toolName = confirmation.tool_name || confirmation.tool || "tool";
+        const mode = confirmationMode();
+        showToast(`${mode} mode approved ${toolName}`);
+        sendConfirmationDecision(id, true, `${mode[0].toUpperCase()}${mode.slice(1)} mode`);
+        break;
+      }
+    }
+
+    function scheduleAutoConfirmations() {
+      window.setTimeout(processAutoConfirmations, 0);
     }
 
     function createMessageId(prefix = "message") {
@@ -5223,57 +5350,6 @@ Confirmation block:
       return true;
     }
 
-    function subagentKey(payload) {
-      return payload?.child_session_id
-        || payload?.subagent_id
-        || payload?.parent_id
-        || payload?.id
-        || `subagent-${genericEventCount}`;
-    }
-
-    function handleSubagentEvent(payload) {
-      const eventType = payloadEventName(payload);
-      if (!eventType.startsWith("subagent.")) return false;
-
-      const key = subagentKey(payload);
-      const goal = payload?.goal || payload?.summary || payload?.text || payload?.tool_preview || "";
-      const toolName = payload?.tool_name || payload?.tool || payload?.name || "";
-      const status = payload?.status || "";
-      const complete = eventType === "subagent.complete" || /complete|completed|done|success/.test(String(status));
-      const failed = /fail|error/.test(eventType) || /fail|error/.test(String(status));
-      const kind = failed ? "error" : complete ? "result" : "subagent";
-      const title = complete
-        ? "Subagent completed"
-        : eventType === "subagent.tool"
-          ? `Subagent using ${toolName || "tool"}`
-          : eventType === "subagent.thinking"
-            ? "Subagent thinking"
-            : "Subagent running";
-      const summary = goal
-        || (toolName ? `Running tool ${toolName}` : "")
-        || payload?.status
-        || eventType;
-      const chips = [
-        payload?.child_session_id ? `child=${payload.child_session_id}` : null,
-        payload?.subagent_id ? `subagent=${payload.subagent_id}` : null,
-        payload?.model ? `model=${payload.model}` : null,
-        payload?.toolsets ? `toolsets=${[].concat(payload.toolsets).join(",")}` : null,
-        status ? `status=${status}` : null,
-      ].filter(Boolean);
-
-      upsertToolActivity(key, {
-        agentName: agentNameFromPayload(payload, payload?.worker_name || payload?.subagent_id || payload?.child_session_id || "Subagent"),
-        kind,
-        title,
-        badge: eventType,
-        summary: compactText(summary || "Subagent activity updated.", 240),
-        chips,
-        details: payload,
-        details_label: "Subagent event",
-      });
-      return true;
-    }
-
     function handleLooseToolEvent(payload) {
       const toolEvent = normalizeLooseToolEvent(payload);
       if (!toolEvent) return false;
@@ -5408,7 +5484,6 @@ Confirmation block:
         currentRunId = String(runId);
       }
       if (handleReasoningEvent(payload)) return;
-      if (handleSubagentEvent(payload)) return;
       if (handleNativeHermesToolEvent(payload)) return;
       handleUsageEvent(payload);
       if (handleRunCompletedEvent(payload)) return;
@@ -5487,6 +5562,76 @@ Confirmation block:
       ].join("\n");
     }
 
+    function confirmationMode() {
+      const stored = localStorage.getItem(CONFIRMATION_MODE_KEY);
+      if (stored === "auto") return "auto";
+      const policy = confirmModeEl?.value || stored || "restrict";
+      if (policy === "strict") return "safe";
+      if (policy === "relax") return "restrict";
+      return ["safe", "restrict"].includes(policy) ? policy : "restrict";
+    }
+
+    function confirmationPolicy() {
+      const policy = confirmModeEl?.value || "restrict";
+      if (policy === "strict") return "safe";
+      if (policy === "relax") return "restrict";
+      return policy === "safe" ? "safe" : "restrict";
+    }
+
+    function updateConfirmationModeDisplay() {
+      const mode = confirmationMode();
+      const isAuto = mode === "auto";
+      const policy = confirmationPolicy();
+      if (confirmModeControlEl) {
+        confirmModeControlEl.dataset.auto = isAuto ? "true" : "false";
+        confirmModeControlEl.dataset.policy = policy;
+        confirmModeControlEl.title = isAuto
+          ? "Confirmation mode: Auto · approve tool calls automatically"
+          : `Confirmation mode: ${policy === "safe" ? "Safe" : "Restrict"}`;
+      }
+      if (confirmAutoToggleEl) {
+        confirmAutoToggleEl.setAttribute("aria-pressed", isAuto ? "true" : "false");
+      }
+      if (confirmModeEl) {
+        confirmModeEl.disabled = isAuto;
+        confirmModeEl.value = policy;
+      }
+    }
+
+    function setConfirmationMode(mode, { notify = true } = {}) {
+      const normalized = mode === "strict" ? "safe" : mode === "relax" ? "restrict" : mode;
+      if (!["safe", "restrict", "auto"].includes(normalized)) return;
+      if (normalized !== "auto") confirmModeEl.value = normalized;
+      localStorage.setItem(CONFIRMATION_MODE_KEY, normalized);
+      updateConfirmationModeDisplay();
+      if (notify) showToast(`Confirmation mode: ${normalized}`);
+    }
+
+    function confirmationInstructionForMode() {
+      const mode = confirmationMode();
+      return [
+        CONFIRMATION_COMMON_INSTRUCTION,
+        CONFIRMATION_MODE_INSTRUCTIONS[mode] || CONFIRMATION_MODE_INSTRUCTIONS.restrict,
+      ].filter(Boolean).join("\n\n");
+    }
+
+    function isRestrictConfirmationTool(toolName, confirmation = {}) {
+      const name = String(toolName || confirmation.tool_name || confirmation.tool || "").toLowerCase();
+      const summary = confirmationSummary(confirmation).toLowerCase();
+      const params = safeStringify(confirmation.parameters || {}).toLowerCase();
+      const haystack = `${name}\n${summary}\n${params}`;
+      return /\b(delete|remove|stop|kill|terminate|reset|uninstall|force[-_\s]?remove|destroy|shutdown)\b/.test(haystack)
+        || /container_terminate_pid|remove_container|stop_vllm|stop_.*sweep/.test(haystack);
+    }
+
+    function shouldAutoApproveConfirmation(confirmation) {
+      const mode = confirmationMode();
+      if (mode === "safe") return false;
+      if (mode === "auto") return true;
+      const toolName = confirmation.tool_name || confirmation.tool || "";
+      return !isRestrictConfirmationTool(toolName, confirmation);
+    }
+
     function buildRequestMessages() {
       const lastUserMessage = [...messages]
         .reverse()
@@ -5500,7 +5645,7 @@ Confirmation block:
         .map((message) => ({ role: message.role, content: message.content }));
       const projectSummary = activeProjectSystemSummary();
       const systemContent = [
-        CONFIRMATION_INSTRUCTION,
+        confirmationInstructionForMode(),
         projectSummary,
         recalledExperiencePrompt,
       ].filter(Boolean).join("\n\n");
@@ -5816,6 +5961,7 @@ Confirmation block:
         && !currentActiveProject
         && !projectStartSuggested
         && !text.startsWith("VAOFORCE_")
+        && !text.startsWith("/")
         && looksLikeComplexTask(text)
       ) {
         showStartProjectModal({
@@ -5929,6 +6075,7 @@ Confirmation block:
         refreshActiveProject();
         saveMessages();
         renderMessages();
+        scheduleAutoConfirmations();
         currentStreamingAssistantMessageId = null;
         currentTurnId = null;
         currentThinkingStartedAt = null;
@@ -5980,7 +6127,7 @@ Confirmation block:
       }
     }
 
-    function sendConfirmationDecision(id, approved) {
+    function sendConfirmationDecision(id, approved, sourceLabel = "") {
       if (isSending) {
         showToast("Wait for the current reply to finish before confirming");
         renderMessages();
@@ -6037,7 +6184,10 @@ Confirmation block:
             "Cancelled confirmation summary:",
             summary,
           ].join("\n");
-      sendMessage(payload, approved ? "确认执行" : "取消执行");
+      const display = approved
+        ? (sourceLabel ? `${sourceLabel}: 确认执行` : "确认执行")
+        : "取消执行";
+      sendMessage(payload, display);
     }
 
     document.getElementById("compose").addEventListener("submit", (event) => {
@@ -6149,13 +6299,6 @@ Confirmation block:
       }
     });
 
-    document.querySelectorAll("[data-prompt]").forEach((button) => {
-      button.addEventListener("click", () => {
-        inputEl.value = button.dataset.prompt;
-        sendMessage(inputEl.value);
-      });
-    });
-
     themeButton.addEventListener("click", toggleTheme);
     sessionNewButtonEl.addEventListener("click", async () => {
       if (isSending) {
@@ -6234,6 +6377,21 @@ Confirmation block:
     });
     messagesEl.addEventListener("scroll", updateScrollButton);
     scrollBottomButton.addEventListener("click", scrollToBottom);
+    {
+      const storedMode = localStorage.getItem(CONFIRMATION_MODE_KEY);
+      confirmModeEl.value = storedMode === "strict" ? "safe"
+        : storedMode === "relax" ? "restrict"
+        : ["safe", "restrict"].includes(storedMode) ? storedMode
+        : "restrict";
+      updateConfirmationModeDisplay();
+    }
+    confirmAutoToggleEl.addEventListener("click", () => {
+      const nextMode = confirmationMode() === "auto" ? confirmationPolicy() : "auto";
+      setConfirmationMode(nextMode);
+    });
+    confirmModeEl.addEventListener("change", () => {
+      setConfirmationMode(confirmModeEl.value);
+    });
     window.addEventListener("beforeunload", (event) => {
       if (!isSending && !hasPendingRequest()) return;
       event.preventDefault();

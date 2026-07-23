@@ -60,8 +60,9 @@ Flow:
 2. Show the full container configuration to the user, including image, devices,
    mounts, env vars, command, and entrypoint.
 3. Ask for or confirm the final `container_name`.
-4. Present a confirmation card before creating the container.
-5. Only after user confirmation, call `create_docker_container`.
+4. Call `create_docker_container` according to the current UI confirmation mode.
+   In default `restrict` mode, creating a container does not require a
+   confirmation card.
 
 Important mount expectation:
 
@@ -134,7 +135,9 @@ For non-profiling serve+benchmark workflows, use:
 - `bench_serve_vllm`
 - `poll_vllm_job`
 
-Always follow the confirmation protocol before starting long-running workflows.
+Follow the current UI confirmation mode before starting long-running workflows.
+In default `restrict` mode, starting profiling or benchmark workflows does not
+require a confirmation card.
 After submission, return immediately with:
 
 - `workflow_id`
@@ -149,6 +152,82 @@ returns a `next_action` asking whether to stop vLLM serve, show the user a VAOFo
 confirmation card with the provided tool name and parameters. Do not stop the
 vLLM serve process automatically; only call the stop tool after the user
 confirms.
+
+### Operator Signature Profiling Mode
+
+When the goal is to capture an operator input signature, prefer torch profiler
+shape capture before using Python hook-based capture tools.
+
+Use this profiler shape mode:
+
+```json
+{
+  "torch_profiler_record_shapes": true,
+  "torch_profiler_with_stack": false,
+  "torch_profiler_with_memory": false,
+  "torch_profiler_with_flops": false,
+  "detailed_trace_annotation": false
+}
+```
+
+Rules:
+
+1. Run the target request once with this mode and preserve the generated
+   `.pt.trace.json` or `.pt.trace.json.gz`.
+2. Locate the semantic operator first, such as `FusedMoE.forward`,
+   `moe_forward`, attention, RMSNorm, or sampling.
+3. Read the operator input shapes from the trace and use them as the primary
+   signature evidence.
+4. Treat GPU kernel names as ranking/correlation signals, not as the default
+   signature capture target.
+5. Use `capture_vllm_op_signature`, replay fixture capture, worker-side hooks,
+   Triton launch capture, or source instrumentation only as fallback when the
+   torch profiler trace cannot provide enough operator-level input information
+   for the next step.
+
+Do not repeat hook-based `capture_vllm_op_signature` after `sample_count=0`
+unless the profiler trace has already proved which semantic operator or launch
+boundary should be wrapped.
+
+When the requested artifact is a kernel input signature rather than an operator
+shape summary, explicitly descend from operator evidence to the kernel launch
+boundary:
+
+1. Use torch profiler/log evidence to identify the owning semantic operator and
+   the exact GPU kernel name.
+2. Use source analysis to map operator -> dispatch helper -> launcher -> actual
+   Triton/native kernel invocation.
+3. Place capture instrumentation at the lowest Python-visible launcher that still
+   receives the real kernel launch arguments. For vLLM MoE this may be
+   `invoke_fused_moe_triton_kernel` rather than `fused_moe_kernel` itself or a
+   high-level custom-op wrapper.
+4. Capture launch arguments, not just tensor shapes: tensor dtype/shape/stride,
+   routing/expert metadata, quantization scales, block/meta parameters, grid, and
+   derived dimensions used by the kernel.
+5. Verify nonzero JSONL samples and correlate them with a successful request and
+   kernel evidence before calling the artifact replay-ready.
+6. If the Python boundary is not hookable because the launch happens in another
+   worker process or through a bound object created before instrumentation,
+   switch to delayed-import `sitecustomize.py`, source-level temporary logging, or
+   torch/rocprof evidence; do not claim signature capture from kernel-name
+   evidence alone.
+
+Reusable FUSEDMOE lesson: op-to-kernel signature descent can work when the capture
+point lands on the real launcher. For Qwen3 FP8 TP=2 MoE, the useful boundary was
+`invoke_fused_moe_triton_kernel` for the underlying `fused_moe_kernel`, not the
+kernel name alone. Preserve this as the pattern: first prove the owning operator,
+then land on the launcher that receives real kernel arguments.
+
+When capturing signatures for optimization, do not stop at one shape unless the
+user explicitly wants a single-case specialization. Ask or infer the desired
+shape coverage and try to capture multiple workload shapes, such as prefill,
+decode, different input/output lengths, batch/concurrency levels, and token
+counts. The report must map each captured shape to the workload scenario and
+state what remains uncovered.
+
+Do not automatically broaden dtype coverage. Whether to capture or optimize
+multiple dtypes such as fp16, bf16, or fp8 is a user/product decision because it
+changes validation scope, implementation complexity, and optimization targets.
 
 ## 6. Convert Benchmark Metrics
 
@@ -321,6 +400,36 @@ When the task moves from whole-model vLLM profiling to operator replay or kernel
 candidate optimization, do not stop at end-to-end latency, torch profiler
 `key_averages()`, or Chrome trace kernel duration. Those are ranking signals, not
 optimization evidence.
+
+Default decision rule: optimize the semantic operator first, then drill down to
+an individual kernel only when evidence says the kernel dominates that operator.
+
+Before creating a kernel workspace, answer these questions from profiler or
+TraceLens evidence:
+
+1. Which semantic operator owns the time? Examples: `FusedMoE.forward`, attention,
+   RMSNorm, sampling, or communication/combine.
+2. Is the time concentrated in one GPU kernel, or spread across routing,
+   quantization, layout conversion, expert assignment, communication, buffer
+   allocation, and multiple launches?
+3. Are the operator input shapes stable enough to build a useful replay or shape
+   matrix?
+4. Would a faster kernel plausibly improve end-to-end latency, or would the gain
+   be hidden by surrounding operator work?
+
+Only move from operator-level optimization into kernel-level optimization when:
+
+- the target kernel accounts for most of the semantic operator time;
+- profiler/TraceLens/rocprof evidence identifies the backend and launch shape;
+- operator-level issues such as routing, layout, dispatch policy, and
+  communication do not dominate;
+- there is a reliable replay input strategy.
+
+For MoE, start from `FusedMoE.forward` or `moe_forward` as the semantic operator.
+Use `fused_moe_kernel` as a kernel candidate only after proving it dominates the
+MoE operator. If the MoE time is spread across top-k/routing, FP8 quantization,
+expert assignment, Triton launch, combine, or TP/EP communication, optimize the
+operator workflow or communication path before writing a custom kernel.
 
 Hard rule: before proposing the next HIP/Triton kernel optimization, collect or
 request rocprofv3 PMC counters for the replay fixture. Use ATT/thread trace when
@@ -505,7 +614,11 @@ When reporting results to the user, use this structure:
   assuming a path.
 - Do not skip container verification when the user chooses an existing container.
 - Do not create a new container if the user chose an existing container.
-- Do not start profiling or benchmarking without explicit user confirmation.
+- Follow the UI confirmation mode beside the Send button. In `safe`, ask before
+  every tool. In `auto`, do not ask. In `restrict`, ask only before deleting,
+  removing, stopping, killing, terminating, resetting, uninstalling, or force
+  removing resources. Creating containers and starting profiling/benchmark
+  workflows do not require confirmation in `restrict`.
 - Do not block the chat waiting for long-running serve, benchmark, or TraceLens
   analysis.
 - Do not change `torch_profiler_dir` unless the user understands the trace

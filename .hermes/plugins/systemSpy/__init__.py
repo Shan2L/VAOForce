@@ -27,35 +27,35 @@ from .tool import (
 def register(ctx):
     ctx.register_tool(
         name="get_rocm_environment",
-        toolset="systemManager",
+        toolset="systemSpy",
         schema=GET_ROCM_ENVIRONMENT_SCHEMA,
         handler=get_rocm_environment,
         description="Report ROCm/HIP/PyTorch environment and tool availability.",
     )
     ctx.register_tool(
         name="get_gpu_status",
-        toolset="systemManager",
+        toolset="systemSpy",
         schema=GET_GPU_STATUS_SCHEMA,
         handler=get_gpu_status,
         description="Read current AMD GPU status.",
     )
     ctx.register_tool(
         name="get_gpu_processes",
-        toolset="systemManager",
+        toolset="systemSpy",
         schema=GET_GPU_PROCESSES_SCHEMA,
         handler=get_gpu_processes,
         description="List processes using AMD GPUs.",
     )
     ctx.register_tool(
         name="get_gpu_topology",
-        toolset="systemManager",
+        toolset="systemSpy",
         schema=GET_GPU_TOPOLOGY_SCHEMA,
         handler=get_gpu_topology,
         description="Read GPU topology information.",
     )
     ctx.register_tool(
         name="check_gpu_health",
-        toolset="systemManager",
+        toolset="systemSpy",
         schema=CHECK_GPU_HEALTH_SCHEMA,
         handler=check_gpu_health,
         description="Run a read-only pre-profiling GPU health check.",

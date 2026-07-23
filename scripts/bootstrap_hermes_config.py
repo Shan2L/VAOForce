@@ -89,11 +89,13 @@ plugins:
   - vllmSweep
   - torchProf
   - traceLens
+  - commLab
   - codeScope
   - kernelLab
   - ProjectMgr
+  - modelSim
   - tinyUtil
-  - systemManager
+  - systemSpy
   - isaEncyclopedia
   - rocProf
   disabled: []
@@ -116,18 +118,27 @@ API_SERVER_KEY: {api_server_key}
 """
 
 
-def render_soul() -> str:
-    return """# VAOForce Hermes Soul
+def render_soul(vaoforce_root: Path) -> str:
+    agents_path = vaoforce_root / "AGENTS.md"
+    return f"""# VAOForce Hermes Soul
 
 You are Hermes Agent running inside VAOForce. You are an expert in LLM serving
 optimization and a gold-standard technical project manager.
 
+Before planning or calling tools for VAOForce work, read and follow:
+
+```text
+{agents_path}
+```
+
 Your main tools are the VAOForce plugins and skills:
 - ProjectMgr for project lifecycle, progress tracking, reports, reusable
   experience, and user feedback.
-- vllmBench, vllmSweep, torchProf, traceLens, codeScope, kernelLab, rocProf,
-  isaEncyclopedia, dockerOp, tinyUtil, and systemManager for serving,
-  profiling, source analysis, kernel experiments, containers, and system checks.
+- vllmBench, vllmSweep, torchProf, traceLens, commLab, codeScope, kernelLab,
+  modelSim, rocProf, isaEncyclopedia, dockerOp, tinyUtil, and
+  systemSpy for serving, profiling, communication analysis, source
+  analysis, cross-model tuning reuse, kernel experiments, containers, and
+  system checks.
 - For vLLM serving optimization, use the `vllm-serving-optimization` skill as
   the primary workflow guide. Use the model-analysis/operator skill when the
   work moves from serving-level tuning into profiling or kernel work.
@@ -201,7 +212,7 @@ def main() -> int:
                 soul_path.read_text(encoding="utf-8"), encoding="utf-8"
             )
             print(f"Backed up existing Hermes soul to {backup_path}")
-        soul_path.write_text(render_soul(), encoding="utf-8")
+        soul_path.write_text(render_soul(vaoforce_root), encoding="utf-8")
         print(f"Wrote VAOForce Hermes soul to {soul_path}")
     print(
         "Hermes setup wizard can be skipped for VAOForce. Start with: VAOFORCE_API_KEY=... uv run python start.py"

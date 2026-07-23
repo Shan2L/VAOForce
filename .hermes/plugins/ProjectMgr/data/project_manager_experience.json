@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "xp": 205,
+  "xp": 273,
   "experiences": [
     {
       "id": "exp-ee221a13d5",
@@ -22,10 +22,63 @@
         "已删除容器 VAOFORCE_baisha_vllm_qwen3_06b；项目工作区挂载文件保留。",
         "项目已结束。已完成容器创建、vLLM v0.20.2 源码安装、ROCm/AMD SMI 平台检测修复，并成功完成一次 Qwen3-0.6B torch profiling workflow，生成 profiling 报告；但项目最终目标未完全达成，因为 TraceLens hardware benchmark 和最终 trace 分析报告未完成。后续尝试重装 vLLM v0.25.0 时发现当前容器 PyTorch 2.10.0 与 vLLM >= v0.20.0 需要 PyTorch >= 2.11 的要求不兼容，ROCm 编译出现 torch stable ABI 错误；随后用户确认删除容器，项目停止。"
       ],
-      "usage_count": 10,
-      "score": 0,
+      "usage_count": 13,
+      "score": -2,
       "created_at": "2026-07-21T01:23:48+00:00",
-      "updated_at": "2026-07-22T02:25:35+00:00"
+      "updated_at": "2026-07-23T02:46:40+00:00",
+      "rejected_count": 1,
+      "confidence": 0.42,
+      "rejected_contexts": [
+        {
+          "score": 2,
+          "feedback": "当前任务是 modelSim 静态模型相似度比较，不涉及容器/vLLM 源码安装/TraceLens profiling；召回的 profiling/container 经验不适合作为本次比较依据。",
+          "scene_diff": {
+            "current_scene": {
+              "query": "modelSim compare Qwen3-30B-A3B Qwen3.5-35B-A3B static similarity",
+              "tool_name": "",
+              "context": "modelSim model-similarity Qwen vLLM",
+              "keywords": [
+                "modelsim",
+                "compare",
+                "qwen3-30b-a3b",
+                "qwen3.5-35b-a3b",
+                "static",
+                "similarity",
+                "model-similarity",
+                "qwen",
+                "vllm"
+              ],
+              "tools": []
+            },
+            "experience_scene": {
+              "experience_id": "exp-ee221a13d5",
+              "title": "白鲨: reusable project lesson",
+              "summary": "项目已结束。已完成容器创建、vLLM v0.20.2 源码安装、ROCm/AMD SMI 平台检测修复，并成功完成一次 Qwen3-0.6B torch profiling workflow，生成 profiling 报告；但项目最终目标未完全达成，因为 TraceLens hardware benchmark 和最终 trace 分析报告未完成。后续尝试重装 vLLM v0.25.0 时发现当前容器 PyTorch 2.10.0 与 vLLM >= v0.20.0 需要 PyTorch >= 2.11 的要求不兼容，ROCm 编译出现 torch stable ABI 错误；随后用户确认删除容器，项目停止。",
+              "trigger_context": "",
+              "keywords": [],
+              "tools": []
+            },
+            "shared_keywords": [],
+            "current_only_keywords": [
+              "compare",
+              "model-similarity",
+              "modelsim",
+              "qwen",
+              "qwen3-30b-a3b",
+              "qwen3.5-35b-a3b",
+              "similarity",
+              "static",
+              "vllm"
+            ],
+            "experience_only_keywords": [],
+            "shared_tools": [],
+            "current_only_tools": [],
+            "experience_only_tools": []
+          },
+          "guidance": "This experience was not helpful in the current scene. Future recall should compare the current scene against this diff before triggering.",
+          "created_at": "2026-07-23T02:46:40+00:00"
+        }
+      ]
     },
     {
       "id": "exp-c4ccf6b177",
@@ -46,10 +99,10 @@
         "poll_docker_image_pull workflow completed.",
         "用户决定结束项目。项目过程中已完成 Docker 镜像拉取、容器创建/删除尝试，并验证 rocm/pytorch ROCm 7.14 PyTorch 2.11/2.12 镜像采用 Python-managed ROCm SDK，没有传统 /opt/rocm，导致 vLLM v0.25.1 源码编译在 CMake 阶段报 “Can't find CUDA or HIP installation”。该经验已记录到 ProjectMgr 经验库。后续未继续基于 mkmhub vLLM0.16/PyTorch2.9.1/ROCm7.2 镜像创建容器，用户选择结束项目。"
       ],
-      "usage_count": 2,
+      "usage_count": 4,
       "score": 0,
       "created_at": "2026-07-21T01:23:48+00:00",
-      "updated_at": "2026-07-22T01:45:32+00:00"
+      "updated_at": "2026-07-23T02:46:23+00:00"
     },
     {
       "id": "exp-cff2f04c2c",
@@ -80,10 +133,10 @@
       ],
       "confidence": 0.55,
       "kind": "positive",
-      "usage_count": 0,
+      "usage_count": 3,
       "score": 0,
       "created_at": "2026-07-21T07:12:47+00:00",
-      "updated_at": "2026-07-21T07:12:47+00:00"
+      "updated_at": "2026-07-23T02:58:52+00:00"
     },
     {
       "id": "exp-c63a61622c",
@@ -116,10 +169,10 @@
       ],
       "confidence": 0.55,
       "kind": "positive",
-      "usage_count": 0,
+      "usage_count": 1,
       "score": 0,
       "created_at": "2026-07-21T07:12:47+00:00",
-      "updated_at": "2026-07-21T07:12:47+00:00"
+      "updated_at": "2026-07-23T02:58:52+00:00"
     },
     {
       "id": "exp-9eb8b852d8",
@@ -150,10 +203,10 @@
       ],
       "confidence": 0.55,
       "kind": "positive",
-      "usage_count": 0,
+      "usage_count": 1,
       "score": 0,
       "created_at": "2026-07-21T07:12:47+00:00",
-      "updated_at": "2026-07-21T07:12:47+00:00"
+      "updated_at": "2026-07-23T02:58:52+00:00"
     },
     {
       "id": "exp-0235b2017e",
@@ -507,10 +560,10 @@
       ],
       "confidence": 0.55,
       "kind": "positive",
-      "usage_count": 0,
+      "usage_count": 1,
       "score": 0,
       "created_at": "2026-07-21T07:12:47+00:00",
-      "updated_at": "2026-07-21T07:12:47+00:00"
+      "updated_at": "2026-07-22T05:44:27+00:00"
     },
     {
       "id": "exp-46bbf012c9",
@@ -979,10 +1032,10 @@
       ],
       "confidence": 0.55,
       "kind": "positive",
-      "usage_count": 1,
+      "usage_count": 3,
       "score": 0,
       "created_at": "2026-07-21T07:12:47+00:00",
-      "updated_at": "2026-07-22T02:15:59+00:00"
+      "updated_at": "2026-07-22T11:14:45+00:00"
     },
     {
       "id": "exp-11e1376879",
@@ -1093,10 +1146,10 @@
       ],
       "confidence": 0.55,
       "kind": "positive",
-      "usage_count": 0,
+      "usage_count": 2,
       "score": 0,
       "created_at": "2026-07-21T09:48:35+00:00",
-      "updated_at": "2026-07-21T09:48:35+00:00"
+      "updated_at": "2026-07-22T11:14:45+00:00"
     },
     {
       "id": "exp-bd600ad286",
@@ -1267,10 +1320,10 @@
       ],
       "confidence": 0.7,
       "kind": "avoid",
-      "usage_count": 1,
+      "usage_count": 4,
       "score": 0,
       "created_at": "2026-07-22T01:28:38+00:00",
-      "updated_at": "2026-07-22T02:15:59+00:00"
+      "updated_at": "2026-07-22T11:14:45+00:00"
     },
     {
       "id": "exp-65895f79b7",
@@ -1458,6 +1511,454 @@
       "score": 0,
       "created_at": "2026-07-22T01:28:38+00:00",
       "updated_at": "2026-07-22T01:28:38+00:00"
+    },
+    {
+      "id": "exp-a67fd6308c",
+      "title": "FUSEDMOE: avoid",
+      "summary": "Qwen3.5 profiling 未完成：serve 尚未 ready，worker 卡在 checkpoint/NFS page fault 读取；已确认不是 vLLM attention 源码解析问题。",
+      "lesson": "Qwen3.5 profiling 未完成：serve 尚未 ready，worker 卡在 checkpoint/NFS page fault 读取；已确认不是 vLLM attention 源码解析问题。",
+      "avoid_when": "启动 Qwen3.5-35B-A3B-FP8 eager profiling 后，serve 解析架构 Qwen3_5MoeForConditionalGeneration 成功，attention backend 日志显示 decoder 选择 ROCM_ATTN，开始加载 14 个 safetensors checkpoint shards。后续 worker 1695339/1695340 持续处于 D(disk sleep)，wchan=folio_wait_bit_common，/proc stack 在 filemap_fault/do_read_fault/page fault，说明卡在 NFS/checkpoint page-cache 读取而非 vLLM ready 或请求阶段错误。GPU 进程仍活着，暂未终止。",
+      "trigger_keywords": [
+        "qwen3.5-35b-a3b-fp8",
+        "attention",
+        "shape",
+        "profiling",
+        "暂阻塞于",
+        "checkpoint",
+        "读取",
+        "qwen3.5",
+        "未完成",
+        "serve",
+        "尚未",
+        "ready"
+      ],
+      "tags": [
+        "vllm",
+        "moe",
+        "operator-signature",
+        "kernel-analysis"
+      ],
+      "source_project_code": "FUSEDMOE",
+      "source_project_uuid": "1d7a2183-c8be-4583-832a-1a47c321da15",
+      "evidence_event_ids": [
+        "qwen35-attention-shape-profile-start"
+      ],
+      "evidence": [
+        "qwen35-attention-shape-profile-start"
+      ],
+      "confidence": 0.7,
+      "kind": "avoid",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T02:42:27+00:00",
+      "updated_at": "2026-07-23T02:42:27+00:00"
+    },
+    {
+      "id": "exp-3b0b93b4e3",
+      "title": "FUSEDMOE: user_correction",
+      "summary": "是不是没有用eager模式",
+      "lesson": "是不是没有用eager模式",
+      "avoid_when": "Similar user correction appears in a future project.",
+      "trigger_keywords": [
+        "是不是没有用",
+        "eager",
+        "模式"
+      ],
+      "tags": [
+        "vllm",
+        "moe",
+        "operator-signature",
+        "kernel-analysis"
+      ],
+      "source_project_code": "FUSEDMOE",
+      "source_project_uuid": "1d7a2183-c8be-4583-832a-1a47c321da15",
+      "evidence_event_ids": [
+        "audit-e5d6113138ea"
+      ],
+      "evidence": [
+        "audit-e5d6113138ea"
+      ],
+      "confidence": 0.75,
+      "kind": "user_correction",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T02:42:27+00:00",
+      "updated_at": "2026-07-23T02:42:27+00:00"
+    },
+    {
+      "id": "exp-bc0cad0e1f",
+      "title": "FUSEDMOE: user_correction",
+      "summary": "看看log 哪里不对",
+      "lesson": "看看log 哪里不对",
+      "avoid_when": "Similar user correction appears in a future project.",
+      "trigger_keywords": [
+        "看看",
+        "log",
+        "哪里不对"
+      ],
+      "tags": [
+        "vllm",
+        "moe",
+        "operator-signature",
+        "kernel-analysis"
+      ],
+      "source_project_code": "FUSEDMOE",
+      "source_project_uuid": "1d7a2183-c8be-4583-832a-1a47c321da15",
+      "evidence_event_ids": [
+        "audit-1d2a2fc937c4"
+      ],
+      "evidence": [
+        "audit-1d2a2fc937c4"
+      ],
+      "confidence": 0.75,
+      "kind": "user_correction",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T02:42:27+00:00",
+      "updated_at": "2026-07-23T02:42:27+00:00"
+    },
+    {
+      "id": "exp-e103fc6827",
+      "title": "FUSEDMOE: avoid",
+      "summary": "Check prerequisites before using `execute_code`.",
+      "lesson": "Check prerequisites before using `execute_code`.",
+      "avoid_when": "用户取消请求，未完成的任务已标记为 blocked。",
+      "trigger_keywords": [
+        "execute_code",
+        "用户取消请求",
+        "未完成的任务已标记为",
+        "blocked"
+      ],
+      "tags": [
+        "vllm",
+        "moe",
+        "operator-signature",
+        "kernel-analysis"
+      ],
+      "source_project_code": "FUSEDMOE",
+      "source_project_uuid": "1d7a2183-c8be-4583-832a-1a47c321da15",
+      "evidence_event_ids": [
+        "execute_code-0"
+      ],
+      "evidence": [
+        "execute_code-0"
+      ],
+      "confidence": 0.65,
+      "kind": "avoid",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T02:42:27+00:00",
+      "updated_at": "2026-07-23T02:42:27+00:00"
+    },
+    {
+      "id": "exp-8c78757dfd",
+      "title": "FUSEDMOE: user_correction",
+      "summary": "你为什么追着attention算子不放，这个不是衡量模型相似性的因素把？",
+      "lesson": "你为什么追着attention算子不放，这个不是衡量模型相似性的因素把？",
+      "avoid_when": "Similar user correction appears in a future project.",
+      "trigger_keywords": [
+        "你为什么追着",
+        "attention",
+        "算子不放",
+        "这个不是衡量模型相似性的因素把"
+      ],
+      "tags": [
+        "vllm",
+        "moe",
+        "operator-signature",
+        "kernel-analysis"
+      ],
+      "source_project_code": "FUSEDMOE",
+      "source_project_uuid": "1d7a2183-c8be-4583-832a-1a47c321da15",
+      "evidence_event_ids": [
+        "audit-5ada36962354"
+      ],
+      "evidence": [
+        "audit-5ada36962354"
+      ],
+      "confidence": 0.75,
+      "kind": "user_correction",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T02:42:27+00:00",
+      "updated_at": "2026-07-23T02:42:27+00:00"
+    },
+    {
+      "id": "exp-6fbc89dd17",
+      "title": "FUSEDMOE: positive",
+      "summary": "bench_serve_vllm completed.",
+      "lesson": "bench_serve_vllm completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "bench_serve_vllm",
+        "completed"
+      ],
+      "tags": [
+        "vllm",
+        "moe",
+        "operator-signature",
+        "kernel-analysis"
+      ],
+      "source_project_code": "FUSEDMOE",
+      "source_project_uuid": "1d7a2183-c8be-4583-832a-1a47c321da15",
+      "evidence_event_ids": [
+        "confirmed-tool-bench_serve_vllm-bench_serve_vllm-0"
+      ],
+      "evidence": [
+        "confirmed-tool-bench_serve_vllm-bench_serve_vllm-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T02:42:27+00:00",
+      "updated_at": "2026-07-23T02:42:27+00:00"
+    },
+    {
+      "id": "exp-4c981fb6b1",
+      "title": "FUSEDMOE: positive",
+      "summary": "poll_vllm_job completed.",
+      "lesson": "poll_vllm_job completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "poll_vllm_job",
+        "completed"
+      ],
+      "tags": [
+        "vllm",
+        "moe",
+        "operator-signature",
+        "kernel-analysis"
+      ],
+      "source_project_code": "FUSEDMOE",
+      "source_project_uuid": "1d7a2183-c8be-4583-832a-1a47c321da15",
+      "evidence_event_ids": [
+        "confirmed-tool-poll_vllm_job-poll_vllm_job-0"
+      ],
+      "evidence": [
+        "confirmed-tool-poll_vllm_job-poll_vllm_job-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T02:42:27+00:00",
+      "updated_at": "2026-07-23T02:42:27+00:00"
+    },
+    {
+      "id": "exp-a616cfda03",
+      "title": "FUSEDMOE: positive",
+      "summary": "extract_perf_curve_features completed.",
+      "lesson": "extract_perf_curve_features completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "extract_perf_curve_features",
+        "completed"
+      ],
+      "tags": [
+        "vllm",
+        "moe",
+        "operator-signature",
+        "kernel-analysis"
+      ],
+      "source_project_code": "FUSEDMOE",
+      "source_project_uuid": "1d7a2183-c8be-4583-832a-1a47c321da15",
+      "evidence_event_ids": [
+        "confirmed-tool-extract_perf_curve_features-extract_perf_curve_features-0"
+      ],
+      "evidence": [
+        "confirmed-tool-extract_perf_curve_features-extract_perf_curve_features-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T02:42:27+00:00",
+      "updated_at": "2026-07-23T02:42:27+00:00"
+    },
+    {
+      "id": "exp-6da9e28860",
+      "title": "跟进: avoid",
+      "summary": "精确/precise 相似度判断已尝试，但当前证据不足，不能给出 precise score。",
+      "lesson": "精确/precise 相似度判断已尝试，但当前证据不足，不能给出 precise score。",
+      "avoid_when": "compare_model_sim(comparison_level=precise, left_model_id=Qwen/Qwen3-30B-A3B, right_model_id=Qwen/Qwen3.5-35B-A3B) 返回 missing_evidence。缺少两侧 static 的持久化记录、torch_trace_features、runtime_perf_curve_features。项目工作区检索未发现 .pt.trace.json/.pt.trace.json.gz 或 CSV/sweep curve 结果。当前唯一可支持的判断仍是 simple/static-only: overall_similarity=0.6948, partially_reusable；optional graph explanatory score=0.9316，但 graph 不能替代 runtime curve。",
+      "trigger_keywords": [
+        "precise",
+        "modelsim",
+        "comparison",
+        "evidence",
+        "check",
+        "精确",
+        "相似度判断已尝试",
+        "但当前证据不足",
+        "不能给出",
+        "score",
+        "compare_model_sim",
+        "comparison_level"
+      ],
+      "tags": [],
+      "source_project_code": "跟进",
+      "source_project_uuid": "15c62008-930f-410a-a104-35f76546c811",
+      "evidence_event_ids": [
+        "step-precise-missing-evidence-20260723"
+      ],
+      "evidence": [
+        "step-precise-missing-evidence-20260723"
+      ],
+      "confidence": 0.7,
+      "kind": "avoid",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T03:16:04+00:00",
+      "updated_at": "2026-07-23T03:16:04+00:00"
+    },
+    {
+      "id": "exp-8bd4fe713c",
+      "title": "跟进: positive",
+      "summary": "compare_model_sim completed.",
+      "lesson": "compare_model_sim completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "compare_model_sim",
+        "completed"
+      ],
+      "tags": [],
+      "source_project_code": "跟进",
+      "source_project_uuid": "15c62008-930f-410a-a104-35f76546c811",
+      "evidence_event_ids": [
+        "confirmed-tool-compare_model_sim-compare_model_sim-0"
+      ],
+      "evidence": [
+        "confirmed-tool-compare_model_sim-compare_model_sim-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T03:16:04+00:00",
+      "updated_at": "2026-07-23T03:16:04+00:00"
+    },
+    {
+      "id": "exp-a61ba2498d",
+      "title": "跟进: positive",
+      "summary": "extract_graph_features completed.",
+      "lesson": "extract_graph_features completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "extract_graph_features",
+        "completed"
+      ],
+      "tags": [],
+      "source_project_code": "跟进",
+      "source_project_uuid": "15c62008-930f-410a-a104-35f76546c811",
+      "evidence_event_ids": [
+        "confirmed-tool-extract_graph_features-extract_graph_features-0"
+      ],
+      "evidence": [
+        "confirmed-tool-extract_graph_features-extract_graph_features-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T03:16:04+00:00",
+      "updated_at": "2026-07-23T03:16:04+00:00"
+    },
+    {
+      "id": "exp-39d4a0c1a3",
+      "title": "跟进: positive",
+      "summary": "write_file completed.",
+      "lesson": "write_file completed.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "write_file",
+        "completed"
+      ],
+      "tags": [],
+      "source_project_code": "跟进",
+      "source_project_uuid": "15c62008-930f-410a-a104-35f76546c811",
+      "evidence_event_ids": [
+        "confirmed-tool-write_file-write_file-0"
+      ],
+      "evidence": [
+        "confirmed-tool-write_file-write_file-0"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T03:16:04+00:00",
+      "updated_at": "2026-07-23T03:16:04+00:00"
+    },
+    {
+      "id": "exp-f0540c7d64",
+      "title": "跟进: positive",
+      "summary": "Completed static model similarity comparison for Qwen/Qwen3-30B-A3B vs Qwen/Qwen3.5-35B-A3B.",
+      "lesson": "Completed static model similarity comparison for Qwen/Qwen3-30B-A3B vs Qwen/Qwen3.5-35B-A3B.",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "modelsim",
+        "qwen3-30b",
+        "qwen3.5-35b",
+        "comparison",
+        "completed",
+        "static",
+        "model",
+        "similarity",
+        "qwen/qwen3-30b-a3b",
+        "qwen/qwen3.5-35b-a3b"
+      ],
+      "tags": [],
+      "source_project_code": "跟进",
+      "source_project_uuid": "15c62008-930f-410a-a104-35f76546c811",
+      "evidence_event_ids": [
+        "step-012"
+      ],
+      "evidence": [
+        "step-012"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T03:16:04+00:00",
+      "updated_at": "2026-07-23T03:16:04+00:00"
+    },
+    {
+      "id": "exp-4195a1715e",
+      "title": "跟进: positive",
+      "summary": "完成了 Qwen/Qwen3-30B-A3B 与 Qwen/Qwen3.5-35B-A3B 的 modelSim 静态相似度对比，并生成了项目报告。已验证结论：simple/static-only overall_similarity=0.6948，结论为 partially_reusable；辅助 graph explanatory score=0.9316。未声称 medium/precise serving similarity，因为缺少 torch trace features 和 runtime performance curve 证据；后续 precise 检查已记录为证据不足。",
+      "lesson": "完成了 Qwen/Qwen3-30B-A3B 与 Qwen/Qwen3.5-35B-A3B 的 modelSim 静态相似度对比，并生成了项目报告。已验证结论：simple/static-only overall_similarity=0.6948，结论为 partially_reusable；辅助 graph explanatory score=0.9316。未声称 medium/precise serving similarity，因为缺少 torch trace features 和 runtime performance curve 证据；后续 precise 检查已记录为证据不足。",
+      "avoid_when": "",
+      "trigger_keywords": [
+        "closed",
+        "完成了",
+        "qwen/qwen3-30b-a3b",
+        "qwen/qwen3.5-35b-a3b",
+        "modelsim",
+        "静态相似度对比",
+        "并生成了项目报告",
+        "已验证结论",
+        "simple/static-only",
+        "overall_similarity",
+        "0.6948",
+        "结论为"
+      ],
+      "tags": [],
+      "source_project_code": "跟进",
+      "source_project_uuid": "15c62008-930f-410a-a104-35f76546c811",
+      "evidence_event_ids": [
+        "project-closed"
+      ],
+      "evidence": [
+        "project-closed"
+      ],
+      "confidence": 0.55,
+      "kind": "positive",
+      "usage_count": 0,
+      "score": 0,
+      "created_at": "2026-07-23T03:16:04+00:00",
+      "updated_at": "2026-07-23T03:16:04+00:00"
     }
   ],
   "avoid_records": [
@@ -1494,6 +1995,58 @@
       "score": -6,
       "feedback": "tool已更新，目前执行hardware benchmark不需要在镜像中安装traceLen",
       "created_at": "2026-07-21T01:47:54+00:00"
+    },
+    {
+      "id": "avoid-0341464202",
+      "source_experience_id": "exp-ee221a13d5",
+      "source_experience_title": "白鲨: reusable project lesson",
+      "score": -2,
+      "feedback": "当前任务是 modelSim 静态模型相似度比较，不涉及容器/vLLM 源码安装/TraceLens profiling；召回的 profiling/container 经验不适合作为本次比较依据。",
+      "scene_diff": {
+        "current_scene": {
+          "query": "modelSim compare Qwen3-30B-A3B Qwen3.5-35B-A3B static similarity",
+          "tool_name": "",
+          "context": "modelSim model-similarity Qwen vLLM",
+          "keywords": [
+            "modelsim",
+            "compare",
+            "qwen3-30b-a3b",
+            "qwen3.5-35b-a3b",
+            "static",
+            "similarity",
+            "model-similarity",
+            "qwen",
+            "vllm"
+          ],
+          "tools": []
+        },
+        "experience_scene": {
+          "experience_id": "exp-ee221a13d5",
+          "title": "白鲨: reusable project lesson",
+          "summary": "项目已结束。已完成容器创建、vLLM v0.20.2 源码安装、ROCm/AMD SMI 平台检测修复，并成功完成一次 Qwen3-0.6B torch profiling workflow，生成 profiling 报告；但项目最终目标未完全达成，因为 TraceLens hardware benchmark 和最终 trace 分析报告未完成。后续尝试重装 vLLM v0.25.0 时发现当前容器 PyTorch 2.10.0 与 vLLM >= v0.20.0 需要 PyTorch >= 2.11 的要求不兼容，ROCm 编译出现 torch stable ABI 错误；随后用户确认删除容器，项目停止。",
+          "trigger_context": "",
+          "keywords": [],
+          "tools": []
+        },
+        "shared_keywords": [],
+        "current_only_keywords": [
+          "compare",
+          "model-similarity",
+          "modelsim",
+          "qwen",
+          "qwen3-30b-a3b",
+          "qwen3.5-35b-a3b",
+          "similarity",
+          "static",
+          "vllm"
+        ],
+        "experience_only_keywords": [],
+        "shared_tools": [],
+        "current_only_tools": [],
+        "experience_only_tools": []
+      },
+      "avoid_when": "Avoid recalling this experience when the current scene resembles scene_diff.current_scene more than the original experience scene.",
+      "created_at": "2026-07-23T02:46:40+00:00"
     }
   ],
   "usage_history": [
@@ -1630,14 +2183,183 @@
       ],
       "used_at": "2026-07-22T02:25:35+00:00",
       "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-c37d1f8a44",
+      "query": "vLLM fused_moe_kernel signature capture real MoE model capture_vllm_op_signature target op Python wrapper empty wrappers eager mode",
+      "experience_ids": [
+        "pm-note-2e3bceafa3",
+        "exp-45836de732",
+        "exp-963c2c4c42"
+      ],
+      "used_at": "2026-07-22T05:44:27+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-1f9c3c1ca2",
+      "query": "vLLM fused_moe_kernel 算子优化 signature replay workspace broad shape validation FP8 Qwen3",
+      "experience_ids": [
+        "exp-1f1456a4f5",
+        "pm-note-2e3bceafa3",
+        "exp-ee221a13d5"
+      ],
+      "used_at": "2026-07-22T08:25:56+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-1acc5de765",
+      "query": "vLLM attention operator optimization capture real inference path unified_attention capture hook replay fixture Qwen3 FP8 TP=2",
+      "experience_ids": [
+        "exp-1f1456a4f5",
+        "pm-note-2e3bceafa3",
+        "exp-9ae6dfbdca"
+      ],
+      "used_at": "2026-07-22T09:56:19+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-b92cd60ed5",
+      "query": "Qwen MoE attention operator optimization vLLM real inference signature replay fixture Qwen3.5 comparison modelSim",
+      "context": "vllm attention modelSim",
+      "scene": {
+        "query": "Qwen MoE attention operator optimization vLLM real inference signature replay fixture Qwen3.5 comparison modelSim",
+        "tool_name": "",
+        "context": "vllm attention modelSim",
+        "keywords": [
+          "qwen",
+          "moe",
+          "attention",
+          "operator",
+          "optimization",
+          "vllm",
+          "real",
+          "inference",
+          "signature",
+          "replay",
+          "fixture",
+          "qwen3.5",
+          "comparison",
+          "modelsim"
+        ],
+        "tools": []
+      },
+      "experience_ids": [
+        "exp-1f1456a4f5",
+        "exp-9ae6dfbdca",
+        "exp-963c2c4c42"
+      ],
+      "used_at": "2026-07-22T11:14:45+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-d5b448c005",
+      "query": "Qwen3 Qwen3.5 runtime curve precise modelSim vLLM sweep attention profiling ROCm container",
+      "context": "vllm modelSim vllmSweep",
+      "scene": {
+        "query": "Qwen3 Qwen3.5 runtime curve precise modelSim vLLM sweep attention profiling ROCm container",
+        "tool_name": "",
+        "context": "vllm modelSim vllmSweep",
+        "keywords": [
+          "qwen3",
+          "qwen3.5",
+          "runtime",
+          "curve",
+          "precise",
+          "modelsim",
+          "vllm",
+          "sweep",
+          "attention",
+          "profiling",
+          "rocm",
+          "container",
+          "vllmsweep"
+        ],
+        "tools": [
+          "profiling"
+        ]
+      },
+      "experience_ids": [
+        "exp-ee221a13d5",
+        "exp-c4ccf6b177",
+        "exp-cff2f04c2c"
+      ],
+      "used_at": "2026-07-22T11:50:18+00:00",
+      "awaiting_feedback": true
+    },
+    {
+      "usage_id": "use-315cb81d1e",
+      "query": "modelSim compare Qwen3-30B-A3B Qwen3.5-35B-A3B static similarity",
+      "context": "modelSim model-similarity Qwen vLLM",
+      "scene": {
+        "query": "modelSim compare Qwen3-30B-A3B Qwen3.5-35B-A3B static similarity",
+        "tool_name": "",
+        "context": "modelSim model-similarity Qwen vLLM",
+        "keywords": [
+          "modelsim",
+          "compare",
+          "qwen3-30b-a3b",
+          "qwen3.5-35b-a3b",
+          "static",
+          "similarity",
+          "model-similarity",
+          "qwen",
+          "vllm"
+        ],
+        "tools": []
+      },
+      "experience_ids": [
+        "exp-ee221a13d5",
+        "exp-c4ccf6b177",
+        "exp-cff2f04c2c"
+      ],
+      "used_at": "2026-07-23T02:46:23+00:00",
+      "awaiting_feedback": false,
+      "feedback_at": "2026-07-23T02:46:40+00:00",
+      "rating": "negative",
+      "score": 2,
+      "feedback": "当前任务是 modelSim 静态模型相似度比较，不涉及容器/vLLM 源码安装/TraceLens profiling；召回的 profiling/container 经验不适合作为本次比较依据。",
+      "rated_experience_id": "exp-ee221a13d5"
+    },
+    {
+      "usage_id": "use-65845a52b6",
+      "query": "modelSim precise comparison requires torch trace runtime curves Qwen MoE serving similarity",
+      "context": "modelSim vLLM precise",
+      "scene": {
+        "query": "modelSim precise comparison requires torch trace runtime curves Qwen MoE serving similarity",
+        "tool_name": "",
+        "context": "modelSim vLLM precise",
+        "keywords": [
+          "modelsim",
+          "precise",
+          "comparison",
+          "requires",
+          "torch",
+          "trace",
+          "runtime",
+          "curves",
+          "qwen",
+          "moe",
+          "serving",
+          "similarity",
+          "vllm"
+        ],
+        "tools": []
+      },
+      "experience_ids": [
+        "exp-cff2f04c2c",
+        "exp-c63a61622c",
+        "exp-9eb8b852d8"
+      ],
+      "used_at": "2026-07-23T02:58:52+00:00",
+      "awaiting_feedback": true
     }
   ],
   "manager": {
     "level": "L3 Optimization PM",
-    "xp": 205,
+    "xp": 273,
     "next_level_xp": 350
   },
-  "updated_at": "2026-07-22T02:25:35+00:00",
+  "updated_at": "2026-07-23T03:16:04+00:00",
   "user_project_feedback": [
     {
       "id": "pm-note-61bcb869b1",
@@ -1915,8 +2637,8 @@
       "confidence": 0.5,
       "verified_count": 0,
       "rejected_count": 0,
-      "usage_count": 4,
-      "updated_at": "2026-07-22T02:15:59+00:00"
+      "usage_count": 7,
+      "updated_at": "2026-07-22T09:56:19+00:00"
     },
     {
       "id": "pm-note-004b3be119",
@@ -1939,6 +2661,54 @@
       ],
       "trigger_tools": [],
       "trigger_context": "对qwen3-0.6B的热点算子生成一个hip版本并优化至可观性能",
+      "applies_to": [
+        "project",
+        "tool",
+        "report"
+      ],
+      "confidence": 0.5,
+      "verified_count": 0,
+      "rejected_count": 0
+    },
+    {
+      "id": "pm-note-de5c2748fd",
+      "project_code": "FUSEDMOE",
+      "project_uuid": "1d7a2183-c8be-4583-832a-1a47c321da15",
+      "project_goal": "从目标 vLLM 容器中的真实 MoE 模型推理路径捕获 fused_moe_kernel 的函数签名，并产出可复用的 signature JSONL/报告路径。",
+      "message_to_project_manager": "记录一条可复用要求：做 vLLM/MoE fused_moe_kernel input/signature 捕获时，不应只采单一 shape。需要根据用户需求判断 data shape 覆盖范围，尽量通过多 workload 请求覆盖 prefill/decode、不同 input/output 长度、batch/concurrency/token count 等多个场景；报告必须列出实际捕获 shape 与场景映射，并说明未覆盖项。",
+      "context": "当前 FUSEDMOE 项目正在捕获 Qwen3 FP8 TP=2 fused_moe_kernel/invoke_fused_moe_triton_kernel 真实输入签名。用户补充要求：另外要多捕获一些不同shape的input，尽量涵盖多个场景，data shape需要根据用户的需求看看是否需要覆盖多种。",
+      "verify_later": true,
+      "created_at": "2026-07-22T09:15:20+00:00",
+      "trigger_keywords": [
+        "记录一条可复用要求",
+        "vllm/moe",
+        "fused_moe_kernel",
+        "input/signature",
+        "捕获时",
+        "不应只采单一",
+        "shape",
+        "需要根据用户需求判断",
+        "data",
+        "覆盖范围",
+        "尽量通过多",
+        "workload",
+        "请求覆盖",
+        "prefill/decode",
+        "不同",
+        "input/output",
+        "长度",
+        "batch/concurrency/token",
+        "count",
+        "等多个场景",
+        "报告必须列出实际捕获",
+        "与场景映射",
+        "并说明未覆盖项",
+        "当前"
+      ],
+      "trigger_tools": [
+        "kernel"
+      ],
+      "trigger_context": "当前 FUSEDMOE 项目正在捕获 Qwen3 FP8 TP=2 fused_moe_kernel/invoke_fused_moe_triton_kernel 真实输入签名。用户补充要求：另外要多捕获一些不同shape的input，尽量涵盖多个场景，data shape需要根据用户的需求看看是否需要覆盖多种。",
       "applies_to": [
         "project",
         "tool",

@@ -61,7 +61,8 @@ Use this flow:
 4. Ask the user what they want to change, and ask for the final
    `container_name`.
 5. Summarize the complete final parameters back to the user.
-6. Call `create_docker_container` only after the user explicitly confirms.
+6. Call `create_docker_container` according to the current UI confirmation mode.
+   In the default `restrict` mode, creation does not require a confirmation card.
 
 The final tool call must include:
 
@@ -94,6 +95,100 @@ Rules:
 5. `close_project` consolidates reusable project lessons into ProjectMgr
    experience. Recalled/used experiences should be rated by the user when the UI
    requests feedback.
+6. Treat experience feedback as trigger-quality learning. Helpful feedback means
+   the current scene is an accurate trigger. Not helpful feedback should preserve
+   the original experience, record how the current scene differs from the source
+   scene, and downrank recall in similar current scenes.
+
+## modelSim Usage Flow
+
+`modelSim` owns cross-model performance similarity for vLLM serving
+optimization. It is not semantic similarity: it uses static architecture,
+torch profiling trace comparison, and runtime performance curves to decide
+whether a prior optimization case is safe to reuse.
+
+For full end-to-end model comparison, read
+`VAOForce/.hermes/plugins/modelSim/WORKFLOW.md` before collecting evidence or
+reporting reuse decisions.
+
+Comparison levels:
+
+- `simple`: static architecture/config features only. Use as a zero-runtime
+  candidate screen. Simple comparison results are not stored.
+- `medium`: static features plus torch profiling trace comparison. A torch trace
+  usually needs one profiling run per model/workload; store only the extracted
+  fingerprint and trace path, not the raw trace JSON.
+- `precise`: static features plus torch trace plus runtime performance-curve
+  evidence. Runtime curve evidence requires a small sweep or ramp and should be
+  stored so future comparisons do not need to sweep again.
+
+For `medium` and `precise`, call `compare_model_sim` or `rank_reusable_cases`
+first with HuggingFace model ids such as `Qwen/Qwen3-32B`. If required dynamic
+evidence is missing, the tool returns `missing_evidence` and a
+`collection_plan`. Run the requested profiling or sweep, then persist extracted
+features with `extract_torch_trace_features` or `extract_perf_curve_features`.
+
+Current tools:
+
+- `get_model_sim_example_config`: returns example feature extraction,
+  case recording, and reuse-ranking payloads.
+- `extract_model_static_features`: reads HuggingFace config metadata and stores
+  static performance features in SQLite. For nested configs such as Qwen
+  wrapper/multimodal configs, it expands performance fields from language-model
+  subconfigs such as `text_config`, `llm_config`, or `model_config`.
+- `extract_graph_features`: extracts graph-level operator mix, arithmetic
+  intensity, communication pattern, and control-flow complexity from operator
+  specs or config-derived estimates.
+- `extract_torch_trace_features`: reads `.pt.trace.json` or `.pt.trace.json.gz`
+  torch profiler traces and stores operator-mix/runtime fingerprints.
+- `extract_perf_curve_features`: reads sweep/benchmark rows and stores best
+  point plus knee-point curve fingerprints.
+- `compare_model_sim`: compares two feature objects or stored model ids using
+  weighted static/trace/runtime evidence according to comparison level.
+- `record_optimization_case`: records a before/action/after tuning case with
+  model features, workload, hardware, params, metrics, artifacts, and linked
+  ProjectMgr experience ids.
+- `rank_reusable_cases`: ranks stored cases for a current model/workload and
+  recommends seed params plus a validation plan.
+- `get_optimization_case`: reads a stored case for inspection.
+
+Use this flow:
+
+1. Before reusing prior tuning, call `extract_model_static_features` for the
+   current model if feature metadata is available.
+2. When graph/operator information exists, optionally call
+   `extract_graph_features` for explanation. Graph evidence is auxiliary unless
+   a user explicitly supplies graph weights.
+3. When comparable torch profiler traces exist, call
+   `extract_torch_trace_features` for the current model/workload. This is the
+   runtime mechanism check: operator mix, top hotspots, shape hints, and dtype
+   hints.
+4. When a small sweep exists, call `extract_perf_curve_features` for the tuned
+   parameter and objective metric. This is the direct parameter-reuse check:
+   best point, knee point, and curve shape.
+5. Call `rank_reusable_cases` with the current features or model id and target
+   workload. Use one of:
+
+   ```json
+   {"comparison_level": "simple"}
+   {"comparison_level": "medium"}
+   {"comparison_level": "precise"}
+   ```
+
+   Missing evidence is skipped and remaining evidence is reweighted.
+6. For high scores, seed vLLM sweep ranges from `recommended_seed_params` and
+   still validate with a local sweep. For medium scores, reuse the method and
+   range ideas but rescan scheduler capacity/concurrency settings.
+7. After a meaningful vLLM tuning cycle, call `record_optimization_case` with:
+   - `before`: hardware, framework, workload, baseline serve params, metrics,
+     and known bottlenecks.
+   - `action`: sweep space, changed params, effective/ineffective changes,
+     failed candidates, and rationale.
+   - `after`: final params, final metrics, improvement, validation scope, and
+     residual risks.
+8. Link `experience_ids` when a ProjectMgr experience contributed to the case.
+   ProjectMgr remains the narrative experience store; `modelSim` is the
+   structured performance case index used to improve recall precision.
 
 ## vllmBench Usage Flow
 
@@ -179,7 +274,8 @@ Use this flow:
      `paired_toggle` stages.
 3. Call `plan_vllm_sweep` and show the expanded `case_count`, preview diffs,
    warnings, target container, and artifact paths to the user.
-4. Call `start_vllm_sweep` only after explicit user confirmation.
+4. Call `start_vllm_sweep` according to the current UI confirmation mode. In the
+   default `restrict` mode, starting a sweep does not require a confirmation card.
 5. After start, immediately report `sweep_id`, `workflow_pid`, `status_file`,
    `host_result_dir`, and `container_result_dir`.
 6. Use `poll_vllm_sweep` to report progress. Do not manually run host-side vLLM
@@ -233,6 +329,49 @@ The final `start_vllm_sweep` and `stop_vllm_sweep` calls must include:
 {
   "confirmed": true,
   "confirmation_summary": "Full parameter summary confirmed by the user."
+}
+```
+
+## commLab Usage Flow
+
+The `commLab` plugin owns multi-rank communication analysis and replay work for
+ROCm/vLLM. It complements, but does not replace, `traceLens`, `rocProf`,
+`systemSpy`, or `kernelLab`.
+
+Current tools:
+
+- `get_commlab_example_config`: returns example collective report, benchmark,
+  hardware baseline, and replay workspace configs.
+- `summarize_collective_report`: reads TraceLens or benchmark artifacts and
+  ranks top collectives, bandwidth, and rank skew.
+- `bench_collective`: runs a confirmed `torch.distributed`/RCCL benchmark for
+  all-reduce, all-gather, reduce-scatter, all-to-all, or broadcast.
+- `record_comm_hardware_baseline`: writes a communication hardware baseline JSON
+  with topology, Torch/ROCm environment, and optional collective benchmark data.
+- `create_collective_replay_workspace`: creates a multi-rank replay scaffold
+  with `comm_spec.json`, `launch.py`, validation, benchmark, and candidate files.
+
+Use this flow:
+
+1. Start from a TraceLens multi-rank report or a known serving communication
+   suspicion.
+2. Call `summarize_collective_report` to identify top collective bottlenecks and
+   rank skew.
+3. Use `record_comm_hardware_baseline` before blaming algorithmic design; bad
+   topology or unhealthy GPU state can dominate communication results.
+4. Call `bench_collective` only after showing the user collective type, world
+   size, device list, tensor sizes, output directory, and environment variables.
+5. Use `create_collective_replay_workspace` to preserve a correctness-first
+   reproduction before attempting compute-communication fusion or candidate
+   mutation.
+
+The final `bench_collective` and `create_collective_replay_workspace` calls must
+include:
+
+```json
+{
+  "confirmed": true,
+  "confirmation_summary": "Full communication benchmark/workspace summary confirmed by the user."
 }
 ```
 
@@ -303,6 +442,36 @@ When the user clicks `Confirm & Run`, the UI sends a `VAOFORCE_CONFIRM_EXECUTION
 message back to the agent with the full parameter JSON and summary. Only then
 should the agent call the tool.
 
+### Confirmation Scope Policy
+
+Do not ask for confirmation before every tool. Follow the current UI confirmation
+mode shown beside the Send button.
+
+Modes:
+
+- `safe`: ask before every tool call.
+- `auto`: do not ask before tool calls. If a tool schema requires
+  `confirmed=true`, pass it with an auto-mode summary.
+- `restrict`: ask only before destructive or interrupting actions: deleting or
+  removing files/containers, stopping/killing/terminating processes, reset,
+  uninstall, force remove, or similar irreversible actions.
+
+In `restrict` and `auto`, do not require confirmation for:
+
+- Example/config discovery tools.
+- Dry-run planning tools such as sweep planning.
+- Creating containers, starting workflows, profiling, benchmarking, sweeps, or
+  trace collection.
+- Read-only inspection, trace parsing, report reading, operator indexing, and
+  summary generation.
+- Polling status files or reading logs/artifacts from a previously confirmed
+  workflow.
+- Converting benchmark logs or profiler traces into tables/reports.
+
+If confirmation is needed in `safe` or `restrict`, one confirmation can cover a
+whole workflow stage. Ask again only if the plan, target container, resource
+scope, write target, or destructive action changes.
+
 ### Removing Containers
 
 For container removal, use `remove_container`.
@@ -333,22 +502,54 @@ When the user asks the agent to write or optimize a vLLM hotspot, use this loop:
 
 1. Use `traceLens` to rank hotspots from the vLLM profile. Do not duplicate
    hotspot ranking in `kernelLab`; TraceLens owns trace analysis.
-2. Use `codeScope` to bridge the hotspot back to source:
+2. Resolve the semantic operator before deciding to optimize a kernel:
+   - Treat GPU kernel names as ranking/correlation signals, not as the default
+     optimization target.
+   - Prefer the semantic operator boundary first, such as `FusedMoE.forward`,
+     `moe_forward`, attention, RMSNorm, sampling, or a communication/combine
+     region.
+   - Move to a specific kernel only when profiling evidence shows that kernel
+     dominates the semantic operator and surrounding routing, layout,
+     quantization, allocation, dispatch, or communication work is not the main
+     bottleneck.
+3. For operator signature capture, prefer torch profiler shape capture first:
+   - Run `vllm_torch_profiling` with `torch_profiler_record_shapes=true`.
+   - For signature-only profiling, keep the other optional profiler enrichments
+     false: `torch_profiler_with_stack=false`,
+     `torch_profiler_with_memory=false`, `torch_profiler_with_flops=false`, and
+     `detailed_trace_annotation=false`.
+   - Use `codeScope.summarize_torch_trace` to read the semantic operator's input
+     shapes from the resulting `.pt.trace.json` or `.pt.trace.json.gz`.
+     It also reports top operators, top kernels, and kernel-to-operator
+     mappings using profiler `External id` correlation with time-window fallback.
+   - Use hook-based capture only as fallback when the trace does not provide
+     enough input information for replay or workspace generation.
+4. Use `codeScope` to bridge the hotspot back to source:
    - `resolve_tracelens_hotspot_to_vllm_op` maps a TraceLens hotspot name/report
      to likely vLLM custom-op wrappers and Triton/native implementation evidence.
    - `build_vllm_operator_index` for reusable operator/source lookup.
    - `analyze_vllm_custom_op` or `analyze_vllm_kernel_implementation` to produce
      an `op_report`.
    - `capture_vllm_op_signature` and `poll_vllm_op_signature_capture` when real
-     runtime shapes, dtypes, strides, or scalar arguments are needed.
-     Hard rule: signature capture always runs eager. Do not pass
-     `enforce_eager=false`; Python hooks can break or be bypassed by
-     torch.compile / graph replay paths. Use graph mode for profiling after
-     signatures are captured.
+     runtime dtypes, strides, scalar arguments, or tensors are still needed after
+     profiler shape capture.
+     Hard rule: hook-based signature capture is fallback, not the default path.
+     It always runs eager. Do not pass `enforce_eager=false`; Python hooks can
+     break or be bypassed by torch.compile / graph replay paths. If
+     `sample_count=0`, do not blindly retry; first use the profiler trace to
+     identify the semantic operator or launch boundary that should be wrapped.
+     For kernel signatures, descend from operator evidence to the launcher that
+     receives the real kernel arguments. In the Qwen3 FP8 TP=2 MoE case, the
+     successful landing point was `invoke_fused_moe_triton_kernel` for
+     `fused_moe_kernel`.
+     Do not stop at one captured shape unless the user wants a single-case
+     specialization. Prefer multiple workload shapes and report the mapping from
+     shape to scenario. Do not broaden dtype coverage automatically; ask the user
+     whether multiple dtypes should be captured and optimized.
    - `capture_vllm_op_replay_fixture` and
      `poll_vllm_op_replay_fixture_capture` when an unknown op needs a real
      `inputs.pt` fixture for oracle-based replay.
-3. Use `kernelLab` to create the workspace:
+5. Use `kernelLab` to create the workspace:
    - For known templates, use `create_kernel_lab_task`.
    - For unknown ops, use `create_vllm_op_replay_workspace` with a real
      `inputs.pt` fixture and the resolved original vLLM callable as oracle.
@@ -357,17 +558,17 @@ When the user asks the agent to write or optimize a vLLM hotspot, use this loop:
    - Hard rule: first run the baseline/replay correctness path before writing a
      candidate. Do not treat workspace creation alone as proof the op is
      reproducible.
-4. Generate or edit one candidate at a time under `candidates/`. For supported
+6. Generate or edit one candidate at a time under `candidates/`. For supported
    templates, start with `generate_triton_candidate`; for replay workspaces,
    replace the oracle placeholder in `candidates/candidate.py`.
-5. Record the attempt with `record_kernel_candidate`, including the hypothesis,
+7. Record the attempt with `record_kernel_candidate`, including the hypothesis,
    changed files, parent candidate, and status.
-6. Run `run_kernel_validation` before benchmarking. Do not benchmark or promote
+8. Run `run_kernel_validation` before benchmarking. Do not benchmark or promote
    a candidate that fails correctness.
-7. Run `run_kernel_benchmark` after correctness passes. Do not run `rocProf`
+9. Run `run_kernel_benchmark` after correctness passes. Do not run `rocProf`
    before a candidate has passed correctness and has a baseline/candidate
    benchmark comparison.
-8. Use
+10. Use
    `rocProf` to collect PMC counters or ATT/thread traces when profiling evidence
    explains the result, then attach the artifacts with
    `record_kernel_profile_artifact`.
@@ -381,7 +582,8 @@ The intended handoff is:
 vLLM profile trace
   -> TraceLens hotspot ranking
   -> codeScope hotspot-to-source resolution
-  -> optional runtime signature or inputs.pt fixture capture
+  -> torch profiler operator shape extraction
+  -> optional fallback runtime signature or inputs.pt fixture capture
   -> kernelLab template or replay workspace
   -> generate or edit candidate
   -> validate
@@ -416,9 +618,9 @@ Use this flow:
 7. Attach useful `rocProf` output directories or summaries to the kernelLab
    candidate with `record_kernel_profile_artifact`.
 
-## systemManager GPU Health Flow
+## systemSpy GPU Health Flow
 
-`systemManager` (short name `sysMgr`) owns read-only GPU/ROCm system status. Use
+`systemSpy` (short name `sysSpy`) owns read-only GPU/ROCm system status. Use
 it before expensive profiling, benchmarking, or kernel optimization runs.
 
 Current tools:

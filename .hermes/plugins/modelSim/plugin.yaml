@@ -1,0 +1,3 @@
+name: modelSim
+version: "0.1.0"
+description: Cross-model vLLM performance similarity and tuning case reuse.

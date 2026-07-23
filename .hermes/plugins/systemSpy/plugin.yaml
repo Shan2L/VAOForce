@@ -1,6 +1,6 @@
-name: systemManager
+name: systemSpy
 version: "0.1.0"
 description: >-
-  System and GPU health/status manager for VAOForce. Short name sysMgr.
+  System and GPU health/status spy for VAOForce. Short name sysSpy.
   Read-only tools for ROCm environment, GPU status, GPU processes, topology,
   and pre-profiling health checks using amdsmi, rocm-smi, or torch fallback.

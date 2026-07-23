@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "description": "Reusable Hermes /goal completion contracts for VAOForce optimization workflows.",
+  "contract_fields": ["outcome", "verification", "constraints", "boundaries", "stop_when"],
+  "templates": [
+    {
+      "id": "vllm-serving-sweep",
+      "title": "vLLM Serving Sweep",
+      "use_when": "Tune vLLM serving throughput/latency with vllmSweep after the model/container/workload are known.",
+      "placeholders": {
+        "container_name": "target Docker container",
+        "model": "model path or model id",
+        "workload": "balanced/decode-heavy/prefill-heavy/long-context workload description",
+        "sla": "latency or throughput constraint"
+      },
+      "contract": {
+        "outcome": "Produce a ranked vLLM serving configuration recommendation for {model} in {container_name}, including the best SLA-safe config per tested workload and the next refinement action.",
+        "verification": "A completed vllmSweep summary exists with status_file/result_dir paths, successful/failed case counts, best or Pareto configs, throughput metrics, TTFT/TPOT/ITL metrics, and failure groups. The final response cites those artifact paths and states whether {sla} was satisfied.",
+        "constraints": "Follow the UI confirmation mode. Do not run host-side vLLM commands for container workloads. Do not change model weights or install packages unless explicitly requested. Prefer scheduler/serving sweeps before profiling or kernel work.",
+        "boundaries": "Use VAOForce vllmSweep/vllmBench, the selected container {container_name}, the specified model {model}, and persistent workdir artifacts under /app/VAOForce/workdir or the active ProjectMgr workspace.",
+        "stop_when": "Stop and ask for input if the container/model path is unavailable, vLLM cannot start, the workload/SLA is unspecified after one targeted question, GPU memory is insufficient for every baseline, or all cases fail without a clear recoverable configuration change."
+      }
+    },
+    {
+      "id": "operator-signature-extraction",
+      "title": "Operator Signature Extraction",
+      "use_when": "Extract stable operator input shapes/signatures from torch profiler traces before creating replay fixtures or kernelLab workspaces.",
+      "placeholders": {
+        "trace_path": "torch profiler .pt.trace.json or .pt.trace.json.gz path",
+        "operator_focus": "operator/kernel focus regex, e.g. moe|fused_moe|attention",
+        "target_operator": "semantic operator such as vllm::moe_forward or attention"
+      },
+      "contract": {
+        "outcome": "Produce a compact operator signature evidence report for {target_operator}, including top operators, top kernels, operator input dims/dtypes/strides, and kernel-to-operator mappings.",
+        "verification": "codeScope.summarize_torch_trace has produced a summary JSON for {trace_path}; the final response cites summary_path and states the strongest kernel-to-operator mapping confidence, the key input shapes, and whether the evidence is enough for replay or requires fallback capture.",
+        "constraints": "Use torch profiler record_shapes evidence first. Treat GPU kernel names as correlation signals, not default signature targets. Do not rerun hook-based capture after sample_count=0 unless profiler evidence identifies the semantic operator or launch boundary to wrap.",
+        "boundaries": "Use codeScope.summarize_torch_trace, optional codeScope source resolution, and existing profiler artifacts. Do not modify vLLM source, start new profiling, or create kernelLab workspaces unless the current evidence is insufficient and the user/project goal allows it.",
+        "stop_when": "Stop and ask for input if the trace is missing/unreadable, record_shapes is absent, no focused operator/kernel is found, or multiple plausible owner operators remain tied without enough evidence to choose."
+      }
+    },
+    {
+      "id": "tracelens-profiling-analysis",
+      "title": "TraceLens Profiling Analysis",
+      "use_when": "Turn vLLM torch profiler traces into TraceLens reports and bottleneck conclusions.",
+      "placeholders": {
+        "trace_path": "trace path or rank trace set",
+        "platform": "hardware platform or arch JSON path",
+        "container_name": "target container if analysis is container-based"
+      },
+      "contract": {
+        "outcome": "Produce a TraceLens-backed bottleneck report for {trace_path}, including compute/memory/communication findings and recommended next action.",
+        "verification": "TraceLens analysis output exists and analysis.md or equivalent reports have been read. The final response cites report paths, summarizes top bottlenecks per rank when applicable, and states whether the next action is serving tuning, operator analysis, commLab, or kernelLab.",
+        "constraints": "Do not run TraceLens analysis without a hardware baseline arch JSON or an accepted standalone hardware baseline path. For graph mode, check/patch vLLM TraceLens support before profiling. Do not install PyTorch/Triton into the Hermes host for container workloads.",
+        "boundaries": "Use torchProf, traceLens, codeScope summaries, and artifacts from the selected container/workspace. For TP/multi-rank traces, inspect all rank traces instead of choosing only rank0.",
+        "stop_when": "Stop and ask for input if required trace paths are missing, hardware baseline cannot be obtained, graph capture folder is required but unavailable, TraceLens dependencies are missing and installation is not allowed, or reports fail without a recoverable fallback."
+      }
+    },
+    {
+      "id": "kernellab-candidate-loop",
+      "title": "kernelLab Candidate Loop",
+      "use_when": "Iterate on a replayable operator/kernel candidate until correctness and benchmark evidence exist.",
+      "placeholders": {
+        "workspace": "kernelLab workspace path",
+        "target_operator": "operator/kernel under optimization",
+        "input_strategy": "application-captured or synthetic-generalization"
+      },
+      "contract": {
+        "outcome": "Produce either a validated candidate improvement for {target_operator} in {workspace} or a clear blocker/rejection report with evidence.",
+        "verification": "Baseline correctness has run, candidate correctness has run, benchmark results exist, and candidate status is recorded. If profiling was used, rocProf/ATT/ISA evidence paths are attached or cited. The final response states speedup/regression and promote/revise/reject decision.",
+        "constraints": "Do not benchmark failing candidates. Do not profile before correctness and baseline/candidate benchmark comparison. Preserve baseline_op.py as oracle and edit only candidate files unless the project explicitly asks for integration. Use ISA-informed hypotheses for HIP edits when profiling evidence exposes instruction-level bottlenecks.",
+        "boundaries": "Use the specified kernelLab workspace {workspace}, its candidates directory, kernelLab validation/benchmark/profile tools, and the selected input strategy {input_strategy}. Keep changes scoped to the target operator.",
+        "stop_when": "Stop and ask for input if replay inputs are missing, correctness cannot be established, the target op is not reproducible, the required GPU/runtime is unavailable, or further optimization needs source integration outside the workspace."
+      }
+    },
+    {
+      "id": "commlab-collective-analysis",
+      "title": "commLab Collective Analysis",
+      "use_when": "Analyze multi-rank communication bottlenecks, rank skew, or collective performance before building communication replay experiments.",
+      "placeholders": {
+        "collective_report": "TraceLens collective report or trace directory",
+        "container_name": "target container",
+        "world_size": "rank count"
+      },
+      "contract": {
+        "outcome": "Produce a communication bottleneck summary for {collective_report}, including top collectives, bandwidth/skew evidence, and whether the next step is hardware baseline, collective replay, fusion experiment, or no comm action.",
+        "verification": "Collective or rank comparison evidence has been summarized; the final response cites report/artifact paths, top collective durations, rank skew, effective bandwidth when available, and a recommended next action.",
+        "constraints": "Do not fold communication replay into kernelLab. Do not blame algorithms before checking topology/link or collective baseline when evidence suggests hardware/rank skew. Do not perform reset/clock/topology-changing operations without confirmation mode allowing it.",
+        "boundaries": "Use commLab, TraceLens collective reports, rocProf only for focused per-rank evidence, and systemSpy for health/topology checks. Start with single-node ROCm/RCCL evidence unless the project explicitly targets cross-node networking.",
+        "stop_when": "Stop and ask for input if rank traces/reports are missing, world_size/rank mapping is unknown, topology cannot be inspected, collective type cannot be identified, or required multi-rank execution would disrupt other users."
+      }
+    },
+    {
+      "id": "model-similarity-comparison",
+      "title": "Model Similarity Comparison",
+      "use_when": "Compare two models for vLLM performance/tuning reuse, especially medium or precise modelSim comparisons requiring static, trace, and runtime evidence.",
+      "placeholders": {
+        "source_model": "model id or path for the model with known tuning evidence",
+        "target_model": "model id or path for the model being evaluated",
+        "comparison_level": "simple, medium, or precise",
+        "workload": "serving workload class used for trace/runtime evidence"
+      },
+      "contract": {
+        "outcome": "Produce a modelSim reuse decision for {source_model} -> {target_model} at comparison_level={comparison_level}, including overall similarity, component scores, evidence used/missing, reusable seed parameters if any, and required validation.",
+        "verification": "modelSim comparison output exists or missing_evidence has been resolved according to the collection_plan. The final response includes overall_similarity, tier, static/trace/runtime component scores as applicable, evidence_used, evidence_missing, reuse_decision, recommended_seed_params, and required_validation for workload {workload}. For precise comparisons, runtime curve evidence should include primary concurrency points 32, 64, 128, and 256 unless the user explicitly targets low-concurrency latency.",
+        "constraints": "Do not compare semantic text quality; modelSim is for vLLM performance and tuning reuse only. Do not report a medium score without trace evidence or a precise score without static, trace, and runtime curve evidence. Do not use concurrency=1 as the first/main precise-similarity curve point unless the user explicitly targets low-concurrency latency; treat 1/2/4/8/16 as optional smoke or auxiliary low-load context. Do not store raw trace JSON in SQLite; store extracted fingerprints and trace paths. Simple static-only screening should not be persisted as a final similarity result.",
+        "boundaries": "Use modelSim tools and WORKFLOW.md. For simple comparisons use static features only. For medium comparisons use static plus torch trace features. For precise comparisons use static, torch trace features, and runtime performance curves from a vllmSweep/ramp, preferably bench_cfg.--max-concurrency values [32, 64, 128, 256]. Use HuggingFace model ids when available.",
+        "stop_when": "Stop and ask for input if either model id/path is unknown, model configs cannot be loaded, required trace/runtime evidence cannot be collected or reused, workloads are not comparable, or the user requests a semantic quality comparison rather than vLLM performance similarity."
+      }
+    }
+  ]
+}

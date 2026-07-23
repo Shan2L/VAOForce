@@ -206,14 +206,15 @@ def run_hermes_slash_command(
         )
     except OSError as exc:
         return False, {"error": f"Failed to start Hermes slash worker: {exc}"}
-    request_payload = json.dumps({"id": "vaoforce-compress", "command": command}) + "\n"
+    request_id = f"vaoforce-slash-{int(time.time() * 1000)}"
+    request_payload = json.dumps({"id": request_id, "command": command}) + "\n"
     try:
         stdout, stderr = process.communicate(request_payload, timeout=timeout)
     except subprocess.TimeoutExpired:
         process.kill()
         stdout, stderr = process.communicate()
         return False, {
-            "error": "Hermes /compress timed out",
+            "error": f"Hermes slash command timed out: {command.split()[0] if command else '/'}",
             "stdout": stdout,
             "stderr": stderr,
         }
@@ -230,13 +231,34 @@ def run_hermes_slash_command(
             payload = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if payload.get("id") == "vaoforce-compress":
+        if payload.get("id") == request_id:
             return bool(payload.get("ok")), payload
     return False, {
         "error": "Hermes slash worker did not return a response",
         "stdout": stdout,
         "stderr": stderr,
     }
+
+
+def is_supported_hermes_slash_command(text: str) -> bool:
+    stripped = text.strip()
+    if not stripped.startswith("/"):
+        return False
+    command = stripped.split(maxsplit=1)[0].lower()
+    return command in {"/goal", "/subgoal"}
+
+
+def slash_command_response_text(payload: dict[str, object]) -> str:
+    for key in ("message", "text", "output", "result", "response"):
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        if isinstance(value, dict):
+            for nested_key in ("message", "text", "output", "result"):
+                nested = value.get(nested_key)
+                if isinstance(nested, str) and nested.strip():
+                    return nested.strip()
+    return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
 def extract_stream_delta(payload: dict[str, object]) -> str:
@@ -738,6 +760,41 @@ class VAOForceChatHandler(BaseHTTPRequestHandler):
                 assistant_chunks.clear()
             except Exception:
                 pass
+
+        if is_supported_hermes_slash_command(user_message):
+            success, response_payload = run_hermes_slash_command(
+                session_id, user_message
+            )
+            message_text = slash_command_response_text(response_payload)
+            if success:
+                assistant_chunks.append(message_text)
+                send_event(
+                    {
+                        "type": "event",
+                        "payload": {
+                            "upstream_event": "slash_command.completed",
+                            "command": user_message.split(maxsplit=1)[0],
+                            "response": response_payload,
+                        },
+                    }
+                )
+                send_event({"type": "delta", "content": message_text})
+                flush_assistant_audit()
+                send_event({"type": "done"})
+                return
+
+            send_event(
+                {
+                    "type": "event",
+                    "payload": {
+                        "upstream_event": "slash_command.failed",
+                        "command": user_message.split(maxsplit=1)[0],
+                        "response": response_payload,
+                    },
+                }
+            )
+            send_event({"type": "error", "message": message_text})
+            return
 
         def normalize_run_event(
             event_payload: dict[str, object], event_name: str | None

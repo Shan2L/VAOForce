@@ -133,7 +133,7 @@ def register(ctx):
         toolset="ProjectMgr",
         schema=RATE_PROJECT_EXPERIENCE_SCHEMA,
         handler=rate_project_experience,
-        description="Apply user reward or punishment to a ProjectMgr experience.",
+        description="Learn whether a recalled ProjectMgr experience applied to the current scene.",
     )
     ctx.register_tool(
         name="talk_to_project_manager",

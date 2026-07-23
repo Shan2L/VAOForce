@@ -190,6 +190,46 @@ RESOLVE_TRACELENS_HOTSPOT_TO_VLLM_OP_SCHEMA = {
 }
 
 
+SUMMARIZE_TORCH_TRACE_SCHEMA = {
+    "name": "summarize_torch_trace",
+    "description": (
+        "Summarize a PyTorch profiler .pt.trace.json or .pt.trace.json.gz file into compact "
+        "operator/kernel evidence. Extracts top operators, top kernels, profiler-recorded "
+        "input dims/dtypes/strides, and kernel-to-operator mappings using External id "
+        "correlation with time-window fallback."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "trace_path": {
+                "type": "string",
+                "description": "Host path to a PyTorch profiler trace JSON or JSON.GZ file.",
+            },
+            "focus_regex": {
+                "type": "string",
+                "default": "moe|fused_moe|attention|rms|gemm|triton",
+                "description": "Regex used for focused operator/kernel sections.",
+            },
+            "top": {
+                "type": "integer",
+                "default": 20,
+                "description": "Number of top operators/kernels to include.",
+            },
+            "mapping_limit": {
+                "type": "integer",
+                "default": 20,
+                "description": "Number of kernel-to-operator mappings to include.",
+            },
+            "output_path": {
+                "type": "string",
+                "description": "Optional host path for the generated compact JSON summary.",
+            },
+        },
+        "required": ["trace_path"],
+    },
+}
+
+
 CREATE_KERNEL_LAB_WORKSPACE_SCHEMA = {
     "name": "create_kernel_lab_workspace",
     "description": (
@@ -248,7 +288,7 @@ CAPTURE_VLLM_OP_SIGNATURE_SCHEMA = {
             },
             "target_module": {
                 "type": "string",
-                "description": "Optional Python module or torch ops namespace to wrap, for non-vllm._custom_ops targets, e.g. vllm.model_executor.layers.attention.attention or torch.ops.vllm.",
+                "description": "Optional Python module or torch ops namespace to wrap, for non-vllm._custom_ops targets, e.g. vllm.model_executor.layers.attention.attention or torch.ops.vllm. Must be the runtime callable boundary, not merely a source-level python_or_triton implementation symbol.",
             },
             "target_function": {
                 "type": "string",
@@ -262,7 +302,7 @@ CAPTURE_VLLM_OP_SIGNATURE_SCHEMA = {
             },
             "request_payload": {
                 "type": "object",
-                "description": "Optional OpenAI-compatible chat completion payload used to trigger one request.",
+                "description": "Optional OpenAI-compatible chat completion payload used to trigger one request. Sent to /v1/chat/completions, so use messages[]. If prompt is supplied without messages, the plugin converts it to messages[] before sending.",
                 "additionalProperties": True,
             },
             "container_workdir": {
@@ -324,7 +364,7 @@ CAPTURE_VLLM_OP_REPLAY_FIXTURE_SCHEMA = {
             },
             "target_module": {
                 "type": "string",
-                "description": "Optional Python module or torch ops namespace to wrap, e.g. torch.ops.vllm.",
+                "description": "Optional Python module or torch ops namespace to wrap, e.g. torch.ops.vllm. Must be the runtime callable boundary, not merely a source-level python_or_triton implementation symbol.",
             },
             "target_function": {
                 "type": "string",
@@ -334,7 +374,7 @@ CAPTURE_VLLM_OP_REPLAY_FIXTURE_SCHEMA = {
             "serve_cfg": {"type": "object", "additionalProperties": True},
             "request_payload": {
                 "type": "object",
-                "description": "Optional OpenAI-compatible chat completion payload used to trigger one request.",
+                "description": "Optional OpenAI-compatible chat completion payload used to trigger one request. Sent to /v1/chat/completions, so use messages[]. If prompt is supplied without messages, the plugin converts it to messages[] before sending.",
                 "additionalProperties": True,
             },
             "container_workdir": {
